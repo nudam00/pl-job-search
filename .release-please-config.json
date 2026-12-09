@@ -68,6 +68,11 @@
           "jsonpath": "$.project.version",
           "path": "pyproject.toml",
           "type": "toml"
+        },
+        {
+          "jsonpath": "$.package[?(@.name.value=='pl-job-search')].version",
+          "path": "uv.lock",
+          "type": "toml"
         }
       ],
       "package-name": "pl-job-search",

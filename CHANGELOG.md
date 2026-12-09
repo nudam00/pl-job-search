@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v0.5.0...pl-job-search-v1.0.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** update renamed ty rule ([#41](https://github.com/nudam00/pl-job-search/issues/41)) ([5ee580f](https://github.com/nudam00/pl-job-search/commit/5ee580f0c088e1e3a3ce2fe07e69e04332405f92))
+
+
+### Miscellaneous
+
+* **deps-dev:** bump pytest from 9.1.1 to 9.2.0 ([#23](https://github.com/nudam00/pl-job-search/issues/23)) ([ecea12c](https://github.com/nudam00/pl-job-search/commit/ecea12cd66346fde50822f89cbc82efee1682987))
+* **deps:** bump https://github.com/abravalheri/validate-pyproject ([#17](https://github.com/nudam00/pl-job-search/issues/17)) ([e2e0f59](https://github.com/nudam00/pl-job-search/commit/e2e0f59b63490365c46fa5e0f52de331247389e3))
+* **deps:** bump https://github.com/astral-sh/ruff-pre-commit ([#40](https://github.com/nudam00/pl-job-search/issues/40)) ([2ce2dbf](https://github.com/nudam00/pl-job-search/commit/2ce2dbfa7c31113cf8cb14007a53b4554df7dd89))
+* **deps:** bump https://github.com/compilerla/conventional-pre-commit ([#21](https://github.com/nudam00/pl-job-search/issues/21)) ([68d0493](https://github.com/nudam00/pl-job-search/commit/68d0493de44642b09d58f7c7ec0a166de4a97231))
+* **deps:** bump https://github.com/igorshubovych/markdownlint-cli ([#38](https://github.com/nudam00/pl-job-search/issues/38)) ([2b0ab6d](https://github.com/nudam00/pl-job-search/commit/2b0ab6d6c12704b503c5a8fd0538c0acaf6f69c2))
+* **deps:** bump httpx from 0.28.1 to 0.29.0 ([#33](https://github.com/nudam00/pl-job-search/issues/33)) ([cb89dfe](https://github.com/nudam00/pl-job-search/commit/cb89dfe433dd0085f8074a54d067d0fd0566bfb8))
+* **deps:** bump playwright from 1.64.1 to 1.65.3 ([#34](https://github.com/nudam00/pl-job-search/issues/34)) ([5365d2a](https://github.com/nudam00/pl-job-search/commit/5365d2a9a85c8a1a83f512336f5515b939b5f101))
+* **deps:** bump pypdf from 6.21.4 to 7.3.0 ([#39](https://github.com/nudam00/pl-job-search/issues/39)) ([c78d541](https://github.com/nudam00/pl-job-search/commit/c78d54197521823588766aab322aaaba75187a20))
+* monthly dependabot release automation ([#35](https://github.com/nudam00/pl-job-search/issues/35)) ([01ac554](https://github.com/nudam00/pl-job-search/commit/01ac5543dcfcc248b55afa321b580fd3fec77430))
+* release 1.0.0 ([67c4524](https://github.com/nudam00/pl-job-search/commit/67c4524612a2733626c4d25237af6e75c4d4b10d))
+
 ## [0.5.0](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v0.4.0...pl-job-search-v0.5.0) (2026-11-02)
 
 

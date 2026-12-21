@@ -1,6 +1,6 @@
 [project]
 name = "pl-job-search"
-version = "1.0.0"
+version = "1.0.1"
 description = "A tool for assessing job offers against a CV using a scoring rubric."
 readme = "README.md"
 authors = [{ name = "nudam00" }]

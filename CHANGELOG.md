@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v1.0.0...pl-job-search-v1.0.1) (2026-12-21)
+
+
+### Miscellaneous
+
+* **pre-commit:** remove Taplo formatter ([#42](https://github.com/nudam00/pl-job-search/issues/42)) ([7902053](https://github.com/nudam00/pl-job-search/commit/790205388f3b65970775f2b5007031a56647311f))
+
 ## [1.0.0](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v0.5.0...pl-job-search-v1.0.0) (2026-12-09)
 
 

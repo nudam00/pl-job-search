@@ -1,0 +1,29 @@
+name: Security
+on:
+  pull_request:
+    branches: ["main"]
+    paths: ["pyproject.toml", "uv.lock"]
+  push:
+    branches: ["main"]
+    paths: ["pyproject.toml", "uv.lock"]
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.15
+      - name: Audit dependencies
+        run: uv audit --frozen

@@ -1,6 +1,6 @@
 # Working in PL Job Search
 
-Read `README.md` for setup and CLI usage, and `CONTEXT.md` for project terms.
+Read `README.md` for setup and CLI usage, and `GLOSSARY.md` for project terms.
 Keep changes small and follow the existing design and separation. Before adding a new module or pattern, check the analogous code and use its structure:
 Write docstrings in the same style and level of detail as analogous code, including argument, return, and error sections where the existing code uses them.
 
@@ -20,11 +20,5 @@ Write docstrings in the same style and level of detail as analogous code, includ
 
 ## Checks
 
-Run from the repository root:
-
-```bash
-uv run --frozen python -m pytest -q
-uv run --frozen pre-commit run --all-files
-```
-
-For a new untracked file, also run `uv run --frozen pre-commit run --files <path>`; `--all-files` only checks tracked files.
+Run `bash .harness/check.sh` from the repository root before you say that a change is done. It runs pre-commit, also on new files, and the tests.
+`.harness/setup.sh` installs what it needs.

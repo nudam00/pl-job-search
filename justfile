@@ -18,12 +18,12 @@ lock:
     uv lock
 
 # Run all repository linters
-lint:
-    uv run pre-commit run --all-files
+lint *args:
+    uv run --frozen pre-commit run --all-files {{args}}
 
 # Run all tests
 test:
-    uv run pytest
+    uv run --frozen pytest
 
 # Run the same quality gates as CI
 check: lint test

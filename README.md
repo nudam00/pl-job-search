@@ -102,18 +102,22 @@ Extracted CV text is cached beside the PDF as `cv.profile.json` and refreshed wh
 
 ## Development
 
-Run the tests and repository checks with:
+CI runs the linters and tests through [`just`](https://github.com/casey/just). Run the same checks with:
 
 ```bash
-uv run --frozen python -m pytest -q
-uv run --frozen pre-commit run --all-files
+just lint
+just test
+just check  # both
 ```
 
-If you have [`just`](https://github.com/casey/just), you can use the shorter commands:
+Optionally, [mise](https://mise.jdx.dev/) installs the `uv` and `just` versions that CI uses:
 
 ```bash
-just check
+mise install
 ```
+
+Without `just`, run `uv run --frozen pre-commit run --all-files` and `uv run --frozen pytest`.
+Report vulnerabilities as described in the [security policy](SECURITY.md).
 
 The code has `domain/` records, `application/` workflows and ports, and `infra/` adapters.
 To add another job site, implement `OfferSource` and register its hostname in `src/collect_cli.py`.

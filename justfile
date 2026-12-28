@@ -25,8 +25,12 @@ lint *args:
 test:
     uv run --frozen pytest
 
+# Scan the whole Git history for secrets
+secrets:
+    uv run --frozen pre-commit run gitleaks-history --all-files --hook-stage manual
+
 # Run the same quality gates as CI
-check: lint test
+check: lint secrets test
 
 # Run data collection
 collect listings="data/listings.csv" output="data/offers.jsonl":

@@ -19,6 +19,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The secret scan reads the whole history
+          fetch-depth: 0
       - name: Install uv and just
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
@@ -30,6 +32,8 @@ jobs:
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml', '.python-version') }}
       - name: Lint
         run: just lint --show-diff-on-failure
+      - name: Scan history for secrets
+        run: just secrets
   test:
     name: Test (${{ matrix.python-version }})
     runs-on: ubuntu-latest

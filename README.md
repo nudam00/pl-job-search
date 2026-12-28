@@ -102,12 +102,13 @@ Extracted CV text is cached beside the PDF as `cv.profile.json` and refreshed wh
 
 ## Development
 
-CI runs the linters and tests through [`just`](https://github.com/casey/just). Run the same checks with:
+CI runs the linters, a secret scan and tests through [`just`](https://github.com/casey/just). Run the same checks with:
 
 ```bash
 just lint
+just secrets  # scan the whole Git history
 just test
-just check  # both
+just check  # all of the above
 ```
 
 Optionally, [mise](https://mise.jdx.dev/) installs the `uv` and `just` versions that CI uses:

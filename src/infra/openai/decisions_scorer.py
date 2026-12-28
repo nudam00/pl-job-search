@@ -160,7 +160,7 @@ class OpenAIDecisionsScorer:
 
     @staticmethod
     def _retry_delay(error: OpenAIHttpError, attempt: int) -> float:
-        jitter = random.uniform(0, 1)  # noqa: S311  # nosec B311
+        jitter = random.uniform(0, 1)  # noqa: S311
         try:
             if error.retry_after is not None:
                 return max(0.0, float(error.retry_after)) + jitter

@@ -54,8 +54,5 @@ tmp/
 temp/
 .tmp/
 data/
-.agents/
-.codex/
-skills-lock.json
 docker-compose.override.yml
 .prefect/

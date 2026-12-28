@@ -7,7 +7,7 @@ repos:
       - id: ruff-check
         name: Ruff check
         types_or: [python, pyi, jupyter, pyproject]
-        args: [--fix, --unsafe-fixes]
+        args: [--fix]
       - id: ruff-format
         name: Ruff format
         types_or: [python, pyi, jupyter, pyproject]
@@ -48,7 +48,7 @@ repos:
         name: Markdown lint
         language_version: 22.23.2
         args: [--config=.markdownlint.json]
-        exclude: ^(\.agents/skills/|CHANGELOG\.md$)
+        exclude: ^(CHANGELOG|CLAUDE)\.md$
   # General
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -58,6 +58,8 @@ repos:
         args: [--markdown-linebreak-ext=md]
       - id: end-of-file-fixer
         name: Fix end of files
+        # The hook opens every file for writing, which the harness forbids for these during a run
+        exclude: ^(\.harness/|\.pre-commit-config\.yaml$)
       - id: check-added-large-files
         name: Check for large files
         args: [--maxkb=1000]

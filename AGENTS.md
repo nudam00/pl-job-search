@@ -1,6 +1,6 @@
 # Working in PL Job Search
 
-Read `README.md` for setup and CLI usage, and `GLOSSARY.md` for project terms.
+Read `README.md` for setup and CLI usage, `CONTRIBUTING.md` for development, and `GLOSSARY.md` for project terms.
 Keep changes small and follow the existing design and separation. Before adding a new module or pattern, check the analogous code and use its structure:
 In `src/`, public modules, classes and methods have a description only, without `Args`, `Returns` or `Raises` sections; `__init__` and names starting with `_` have no docstring.
 State facts that the signature does not show, such as units or which error skips an offer.

@@ -34,11 +34,11 @@ check: lint secrets test
 
 # Run data collection
 collect listings="data/listings.csv" output="data/offers.jsonl":
-    uv run python -m src.collect_cli {{listings}} {{output}}
+    uv run pl-job-search collect {{listings}} {{output}}
 
 # Run assessment
 assess offers cv="data/cv.pdf" history="data/assessments.jsonl" shortlist="data/shortlist.csv" threshold="2.0" exclusions="data/exclusions.json" max_required_years="5":
-    uv run python -m src.assess_cli {{offers}} {{cv}} {{history}} {{shortlist}} --threshold {{threshold}} --exclusions {{exclusions}} --max-required-years {{max_required_years}}
+    uv run pl-job-search assess {{offers}} {{cv}} {{history}} {{shortlist}} --threshold {{threshold}} --exclusions {{exclusions}} --max-required-years {{max_required_years}}
 
 # Clean build artifacts and caches
 clean:

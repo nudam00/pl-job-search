@@ -1,15 +1,14 @@
-"""Command line interface for assessing job offers against a CV PDF."""
+"""The `assess` command: score job offers against a CV PDF."""
 
-import argparse
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict, cast
 
 import structlog
 
 from .application import (
-    LEVELS,
     RUBRIC_VERSION,
     FallbackMatchScorer,
     MatchScorer,
@@ -25,7 +24,6 @@ from .infra.openai import (
     OpenAIResponsesScorer,
 )
 from .infra.storage import CsvStore, JsonlStore
-from .log_setup import configure_logging
 
 log = structlog.get_logger(__name__)
 
@@ -36,6 +34,19 @@ class Exclusions(TypedDict):
     exclude_title_keywords: list[str]
     exclude_offer_urls: list[str]
     exclude_company_keywords: list[str]
+
+
+@dataclass(frozen=True)
+class AssessOptions:
+    """Files and settings of one assessment run."""
+
+    offers: Path
+    cv: Path
+    history: Path
+    shortlist: Path
+    threshold: float
+    exclusions: Path | None
+    max_required_years: int
 
 
 def _create_scorer(max_required_years: int | None) -> MatchScorer:
@@ -70,45 +81,28 @@ def _read_exclusions(path: Path) -> Exclusions:
     return cast("Exclusions", exclusions)
 
 
-def main() -> int:
-    """Assess job offers against a CV PDF and save the results to a JSONL file."""
-    configure_logging()
-    parser = argparse.ArgumentParser(description="Score job offers against a CV PDF")
-    parser.add_argument("offers", type=Path, help="Input offers JSONL")
-    parser.add_argument("cv", type=Path, help="Local CV PDF")
-    parser.add_argument("history", type=Path, help="All assessments JSONL")
-    parser.add_argument("shortlist", type=Path, help="Selected offers CSV")
-    parser.add_argument(
-        "--threshold",
-        type=float,
-        default=2.0,
-        help="Minimum score from 0 to 4 (default: 2.0)",
-    )
-    parser.add_argument("--exclusions", type=Path, help="Exclusions JSON file")
-    parser.add_argument(
-        "--max-required-years",
-        type=int,
-        default=5,
-        help="Score clear requirements above this many years as No fit (default: 5)",
-    )
-    args = parser.parse_args()
-    max_score = len(LEVELS) - 1
-    if not 0 <= args.threshold <= max_score:
-        parser.error(f"--threshold must be between 0 and {max_score}")
-    if args.max_required_years < 0:
-        parser.error("--max-required-years must be nonnegative")
-    rubric_version = f"{RUBRIC_VERSION}:max-required-years={args.max_required_years}"
+def assess(options: AssessOptions) -> int:
+    """Assess job offers against a CV PDF and save the results to a JSONL file.
+
+    Args:
+        options (AssessOptions): The files and settings of the run.
+
+    Returns:
+        int: 0 on success, 1 if the run or the scoring of any offer failed.
+
+    """
+    rubric_version = f"{RUBRIC_VERSION}:max-required-years={options.max_required_years}"
     try:
         exclusions: Exclusions = (
-            _read_exclusions(args.exclusions)
-            if args.exclusions
+            _read_exclusions(options.exclusions)
+            if options.exclusions
             else {
                 "exclude_title_keywords": [],
                 "exclude_offer_urls": [],
                 "exclude_company_keywords": [],
             }
         )
-        offers = JsonlStore(args.offers, Offer).read()
+        offers = JsonlStore(options.offers, Offer).read()
         excluded_urls = set(exclusions["exclude_offer_urls"]) | {
             offer.url
             for offer in offers
@@ -121,8 +115,8 @@ def main() -> int:
                 for keyword in exclusions["exclude_company_keywords"]
             )
         }
-        cv_hash, cv_text = PdfCvReader(args.cv).read()
-        history_store = JsonlStore(args.history, Assessment)
+        cv_hash, cv_text = PdfCvReader(options.cv).read()
+        history_store = JsonlStore(options.history, Assessment)
         history = history_store.read(missing_ok=True)
         pending = pending_offers(
             [offer for offer in offers if offer.url not in excluded_urls],
@@ -140,7 +134,7 @@ def main() -> int:
                 cv_text,
                 cv_hash,
                 history,
-                _create_scorer(args.max_required_years),
+                _create_scorer(options.max_required_years),
                 history_store.write,
                 rubric_version,
             )
@@ -150,11 +144,11 @@ def main() -> int:
         for error in errors:
             log.error("assessment_failed", error=error)
         selected = CsvStore.write_shortlist(
-            args.shortlist,
+            options.shortlist,
             [
                 assessment
                 for assessment in shortlist_assessments(
-                    history, args.threshold, rubric_version
+                    history, options.threshold, rubric_version
                 )
                 if assessment.url not in excluded_urls
             ],
@@ -166,10 +160,6 @@ def main() -> int:
         "assessment_finished",
         assessed=completed,
         shortlisted=selected,
-        threshold=args.threshold,
+        threshold=options.threshold,
     )
     return 1 if errors else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

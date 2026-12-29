@@ -3,7 +3,7 @@
 import json
 from typing import Any
 
-from src.infra.justjoin.json_ld_parser import JsonLdParser
+from pl_job_search.infra.justjoin.json_ld_parser import JsonLdParser
 
 
 class StateParser(JsonLdParser):

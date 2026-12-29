@@ -1,7 +1,7 @@
 import pytest
 import structlog
 
-from src.log_setup import configure_logging
+from pl_job_search.log_setup import configure_logging
 
 
 def test_logs_escape_control_characters(capsys: pytest.CaptureFixture[str]) -> None:

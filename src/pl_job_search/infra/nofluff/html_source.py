@@ -11,9 +11,9 @@ from urllib.parse import parse_qsl, urljoin, urlparse
 import httpx
 import structlog
 
-from src.domain import Offer
-from src.infra.text_parser import TextParser
-from src.infra.web import check_site_url, reading_site_data
+from pl_job_search.domain import Offer
+from pl_job_search.infra.text_parser import TextParser
+from pl_job_search.infra.web import check_site_url, reading_site_data
 
 from .state_parser import StateParser
 

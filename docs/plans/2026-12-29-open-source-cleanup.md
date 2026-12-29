@@ -11,7 +11,9 @@ then fixes, then the move to an installable package, then the split into smaller
 
 - Done: `GLOSSARY.md` defines the terms Rubric and Exclusions. PR 1 (tests, their docstring rule and the coverage threshold) and PR 2 (fixes of site data handling and error reporting).
   Decisions requests send no `store` field, because the OpenAI API reference could not be reached.
-- Next: PR 3. The live check in the merge condition of PR 2 is left to the owner.
+- PR 3 is done. If `pl-job-search` fails with `ModuleNotFoundError`, check for the macOS `hidden` flag on the `.pth` file in `.venv`, which makes Python 3.14
+  skip it; `chflags -R nohidden .venv` fixed it on the owner's machine.
+- Next: PR 4. The live check in the merge condition of PR 2 is left to the owner.
 - The PRs are merged in order; each starts from `main` with the previous one merged.
 - The release is 2.0.0. The owner merges the release-please pull request only after PR 5.
 
@@ -276,9 +278,9 @@ The old `python -m src...` commands go away without a transition; the `!` in the
 
 **Files:** Move everything in `src/` to `src/pl_job_search/`. Modify `pyproject.toml`, `uv.lock`, tests.
 
-- [ ] Move the files with `git mv`. `src/` itself has no `__init__.py` any more; `src/pl_job_search/__init__.py` keeps a one-line docstring about the program.
-- [ ] Change absolute imports and patch targets from `src.` to `pl_job_search.` in code and tests.
-- [ ] In `pyproject.toml`, remove `package = false` and add the block below. In `[tool.pytest]` set `pythonpath = ["src"]` and `--cov=pl_job_search`, so tests run without
+- [x] Move the files with `git mv`. `src/` itself has no `__init__.py` any more; `src/pl_job_search/__init__.py` keeps a one-line docstring about the program.
+- [x] Change absolute imports and patch targets from `src.` to `pl_job_search.` in code and tests.
+- [x] In `pyproject.toml`, remove `package = false` and add the block below. In `[tool.pytest]` set `pythonpath = ["src"]` and `--cov=pl_job_search`, so tests run without
   installing the package. The ty path `src` stays.
 
 ```toml
@@ -286,12 +288,12 @@ The old `python -m src...` commands go away without a transition; the `!` in the
 pl-job-search = "pl_job_search.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.14,<0.15"]
+requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
 ```
 
-- [ ] In `uv.lock`, change the source of `pl-job-search` from `{ virtual = "." }` to `{ editable = "." }` by hand. Do not run `uv lock --offline`: without the network it downgrades other packages.
-  Check with `uv lock --check`. The bounds match uv 0.14.0 from `mise.toml`, which contains this build backend, so no download is needed.
+- [x] In `uv.lock`, change the source of `pl-job-search` from `{ virtual = "." }` to `{ editable = "." }` by hand. Do not run `uv lock --offline`: without the network it downgrades other packages.
+  Check with `uv lock --check`. The bounds cover uv 0.14.0 from `mise.toml` and uv 0.13.17 of the `ty` hook, which both contain this build backend, so no download is needed.
 
 ### Task 3.2: One command with two subcommands
 
@@ -306,23 +308,23 @@ build-backend = "uv_build"
 
 Steps:
 
-- [ ] Write `test_cli.py`: `main(["collect", "in.csv", "out.jsonl"])` and `main(["assess", "o", "c", "h", "s"])` call the functions with the right paths and the defaults
+- [x] Write `test_cli.py`: `main(["collect", "in.csv", "out.jsonl"])` and `main(["assess", "o", "c", "h", "s"])` call the functions with the right paths and the defaults
   `threshold=2.0`, `exclusions=None`, `max_required_years=5`; no subcommand, `--threshold 5`, `--threshold nan` and `--max-required-years -1` exit with 2. Run it: FAIL.
-- [ ] Implement `cli.py` with `argparse` subparsers and the same positional arguments, options and help texts as today. The two range checks become `type=` functions that
+- [x] Implement `cli.py` with `argparse` subparsers and the same positional arguments, options and help texts as today. The two range checks become `type=` functions that
   raise `argparse.ArgumentTypeError`.
-- [ ] Remove `argparse`, `configure_logging` and the `__main__` blocks from the command modules.
-- [ ] Change the other tests from patching `sys.argv` to `main(["collect", ...])` and `main(["assess", ...])`.
-- [ ] Run `uv sync --frozen` and `uv run --no-sync pl-job-search --help`. Expected: both subcommands are listed.
+- [x] Remove `argparse`, `configure_logging` and the `__main__` blocks from the command modules.
+- [x] Change the other tests from patching `sys.argv` to `main(["collect", ...])` and `main(["assess", ...])`.
+- [x] Run `uv sync --frozen` and `uv run --no-sync pl-job-search --help`. Expected: both subcommands are listed.
 
 ### Task 3.3: Commands in documents
 
 **Files:** Modify `justfile`, `README.md`, `AGENTS.md`.
 
-- [ ] In `justfile`, `collect` and `assess` call `uv run pl-job-search collect ...` and `uv run pl-job-search assess ...`. Names, parameters and defaults stay.
-- [ ] Update the commands in `README.md`, and the path where a job site is registered.
-- [ ] In `AGENTS.md`, change the paths to `src/pl_job_search/`, name `cli.py`, `collect_command.py` and `assess_command.py`, and delete the sentence about keeping `src/__init__.py`.
-- [ ] Run `git grep -nE "src\.(collect|assess)_cli|(collect|assess)_cli\.py|from src" -- ':!CHANGELOG.md' ':!docs/plans'`. Expected: no output.
-- [ ] Run `bash .harness/check.sh`, `just --dry-run collect` and `just --dry-run assess data/offers.jsonl`. If `just` is not available, read the two recipes and say so.
+- [x] In `justfile`, `collect` and `assess` call `uv run pl-job-search collect ...` and `uv run pl-job-search assess ...`. Names, parameters and defaults stay.
+- [x] Update the commands in `README.md`, and the path where a job site is registered.
+- [x] In `AGENTS.md`, change the paths to `src/pl_job_search/`, name `cli.py`, `collect_command.py` and `assess_command.py`, and delete the sentence about keeping `src/__init__.py`.
+- [x] Run `git grep -nE "src\.(collect|assess)_cli|(collect|assess)_cli\.py|from src" -- ':!CHANGELOG.md' ':!docs/plans'`. Expected: no output.
+- [x] Run `bash .harness/check.sh`, `just --dry-run collect` and `just --dry-run assess data/offers.jsonl`. If `just` is not available, read the two recipes and say so.
 
 ## PR 4: refactor: split sources by job and name scores and errors
 

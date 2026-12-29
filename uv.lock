@@ -356,7 +356,7 @@ wheels = [
 [[package]]
 name = "pl-job-search"
 version = "1.0.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "httpx" },
     { name = "playwright" },

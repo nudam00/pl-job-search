@@ -2,7 +2,7 @@
 
 import structlog
 
-from src.domain import Offer
+from pl_job_search.domain import Offer
 
 from .ports import MatchScorer, ScorerUnavailableError
 

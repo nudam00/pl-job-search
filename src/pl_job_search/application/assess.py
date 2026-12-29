@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from src.domain import Assessment, Offer
+from pl_job_search.domain import Assessment, Offer
 
 from .ports import MatchScorer
 

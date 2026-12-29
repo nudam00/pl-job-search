@@ -9,10 +9,10 @@ from unittest.mock import Mock
 import pytest
 from playwright import sync_api
 
-from src.application.ports import OfferSourceError
-from src.domain import Offer
-from src.infra.theprotocol import TheProtocolBrowserSource
-from src.infra.theprotocol.state_parser import StateParser
+from pl_job_search.application.ports import OfferSourceError
+from pl_job_search.domain import Offer
+from pl_job_search.infra.theprotocol import TheProtocolBrowserSource
+from pl_job_search.infra.theprotocol.state_parser import StateParser
 from tests.integration.justjoin_pages import page, run_collect
 
 SITE = "https://theprotocol.it"
@@ -406,7 +406,6 @@ def test_redirect_inside_site_is_followed(chrome: FakeChrome) -> None:
 )
 def test_changed_site_data_is_reported(
     chrome: FakeChrome,
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     page_info: dict[str, int],
@@ -415,6 +414,6 @@ def test_changed_site_data_is_reported(
     listing = {"page": page_info, "offers": offers, "offersCount": len(offers)}
     chrome.pages[LISTING] = next_data({"offersResponse": listing})
 
-    assert run_collect(monkeypatch, tmp_path, LISTING) == 1
+    assert run_collect(tmp_path, LISTING) == 1
 
     assert "the site may have changed" in capsys.readouterr().err

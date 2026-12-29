@@ -1,6 +1,5 @@
-"""Command line interface for collecting job offers."""
+"""The `collect` command: save new job offers from listing pages."""
 
-import argparse
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -12,21 +11,24 @@ from .infra.justjoin import JustJoinHtmlSource
 from .infra.nofluff import NoFluffHtmlSource
 from .infra.storage import CsvStore, JsonlStore
 from .infra.theprotocol import TheProtocolBrowserSource
-from .log_setup import configure_logging
 
 log = structlog.get_logger(__name__)
 
 
-def main() -> int:
-    """Collect new job offers into a persistent JSON Lines file."""
-    configure_logging()
-    parser = argparse.ArgumentParser(description="Export job offers to JSON Lines")
-    parser.add_argument("input", type=Path, help="CSV file with a 'url' column")
-    parser.add_argument("output", type=Path, help="Persistent .jsonl path")
-    args = parser.parse_args()
+def collect(listings: Path, output: Path) -> int:
+    """Collect new job offers into a persistent JSON Lines file.
+
+    Args:
+        listings (Path): A CSV file with a 'url' column of listing pages.
+        output (Path): The JSONL file that new offers are appended to.
+
+    Returns:
+        int: 0 on success, 1 on failure, 130 if the run was interrupted.
+
+    """
     try:
-        urls = CsvStore.read_listings(args.input)
-        store = JsonlStore(args.output, Offer)
+        urls = CsvStore.read_listings(listings)
+        store = JsonlStore(output, Offer)
         existing = store.read(missing_ok=True)
         with ExitStack() as resources:
             just_join_source = JustJoinHtmlSource()
@@ -51,9 +53,5 @@ def main() -> int:
     except KeyboardInterrupt:
         log.info("offer_collection_cancelled")
         return 130
-    log.info("offers_saved", count=len(offers), output=str(args.output))
+    log.info("offers_saved", count=len(offers), output=str(output))
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

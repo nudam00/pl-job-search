@@ -12,10 +12,10 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import structlog
 
-from src.application.ports import OfferSourceError
-from src.domain import Offer
-from src.infra.text_parser import TextParser
-from src.infra.web import check_site_url, reading_site_data
+from pl_job_search.application.ports import OfferSourceError
+from pl_job_search.domain import Offer
+from pl_job_search.infra.text_parser import TextParser
+from pl_job_search.infra.web import check_site_url, reading_site_data
 
 from .state_parser import StateParser
 

@@ -118,6 +118,7 @@ mise install
 ```
 
 Without `just`, run `uv run --frozen pre-commit run --all-files` and `uv run --frozen pytest`.
+Test coverage must stay at 90% or more. To run one test, use `uv run pytest --no-cov <path>`.
 Report vulnerabilities as described in the [security policy](SECURITY.md).
 
 The code has `domain/` records, `application/` workflows and ports, and `infra/` adapters.

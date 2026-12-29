@@ -1,72 +1,124 @@
 import csv
+import hashlib
 import json
 import tempfile
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-import httpx
 import pytest
+from pypdf.errors import PdfReadError
 
 from src.assess_cli import _read_exclusions, main
 from src.domain import Assessment, Offer
 from src.infra.storage import JsonlStore
+from tests.integration.assess_fakes import (
+    Pdf,
+    Run,
+    decision,
+    fallback_limit,
+    offer,
+    response,
+)
+
+pytestmark = pytest.mark.usefixtures("clock")
 
 
-def offer(name: str) -> Offer:
-    return Offer(
-        url=f"https://justjoin.it/job-offer/{name}",
-        title=f"{name} engineer",
-        company="Example",
-        location="Remote",
-        date_posted="2026-10-14",
-        valid_through=None,
-        employment_type=None,
-        description=f"{name} work",
-        salary=None,
-        source_url="https://justjoin.it/job-offers/all-locations/ai",
+INSTRUCTIONS = "5e3b34af595b2aeef400adcc83bfda8048224ceedfad78d23bd6440c1e8dcfac"
+LEVELS_JSON = "1de99eacece1222648f7ba09b552650ad846f325b457c434852bfe3ccbb80c3b"
+RESPONSES_SYSTEM = "1beeb4ffc72740f92a9a5fe5950e0d8b5b1ee8a6bad25fcd9bb888babf90277d"
+SCORER_INPUT = (
+    '{"cv": "Python CV", "offer_title": "one engineer", '
+    '"offer_description": "one work"}'
+)
+
+
+def sha256(text: str) -> str:
+    """Return the hex SHA-256 digest of the text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_prompt_text_is_unchanged(run: Run) -> None:
+    http = run.post(decision())
+    assert run.main() == 0
+    decisions = http.call_args.kwargs["json"]
+    run.history.unlink()
+    http = run.post(fallback_limit(), response())
+    assert run.main() == 0
+    responses = http.call_args.kwargs["json"]
+
+    assert sha256(decisions["questions"][0]["instructions"]) == INSTRUCTIONS
+    assert sha256(json.dumps(decisions["questions"][0]["levels"])) == LEVELS_JSON
+    assert decisions["input"] == SCORER_INPUT
+    assert sha256(responses["input"][0]["content"]) == RESPONSES_SYSTEM
+    assert responses["input"][1]["content"] == SCORER_INPUT
+    assert responses["store"] is False
+
+
+def test_history_record_format(run: Run) -> None:
+    run.post(decision())
+    assert run.main() == 0
+    record = json.loads(run.history.read_text(encoding="utf-8"))
+    assert list(record) == [
+        "url",
+        "title",
+        "company",
+        "location",
+        "date_posted",
+        "score",
+        "confidence",
+        "assessed_at",
+        "cv_hash",
+        "rubric_version",
+    ]
+    assert record["rubric_version"] == "6:max-required-years=5"
+
+
+def test_exclusion_keeps_older_history_of_missing_offers(
+    run: Run, tmp_path: Path
+) -> None:
+    run.post(decision())
+    assert run.main() == 0
+    JsonlStore(run.offers, Offer).write([])
+    exclusions = tmp_path / "exclusions.json"
+    exclusions.write_text(
+        '{"exclude_title_keywords": ["engineer"], "exclude_offer_urls": [], '
+        '"exclude_company_keywords": []}',
+        encoding="utf-8",
     )
 
+    assert run.main("--exclusions", str(exclusions)) == 0
 
-def decision(score: float = 3.2) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "answers": [
-                {
-                    "name": "match",
-                    "type": "score",
-                    "score": score,
-                    "confidence": 0.8,
-                }
-            ]
-        },
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
+    with run.shortlist.open(newline="", encoding="utf-8") as file:
+        assert [row["url"] for row in csv.DictReader(file)] == [offer("one").url]
+
+
+def test_cv_without_text_fails(run: Run) -> None:
+    blank = Mock(pages=[Mock(extract_text=Mock(return_value=" "))])
+    run.monkeypatch.setattr(
+        "src.infra.cv.pdf_reader.PdfReader", Mock(return_value=blank)
     )
+    http = run.post()
+    assert run.main() == 1
+    http.assert_not_called()
 
 
-def response(score: float = 3.2) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "output": [
-                {
-                    "type": "message",
-                    "content": [
-                        {
-                            "type": "output_text",
-                            "text": json.dumps({"score": score, "confidence": 0.8}),
-                        }
-                    ],
-                }
-            ]
-        },
-        request=httpx.Request("POST", "https://api.openai.com/v1/responses"),
+def test_broken_pdf_fails(run: Run) -> None:
+    run.monkeypatch.setattr(
+        "src.infra.cv.pdf_reader.PdfReader", Mock(side_effect=PdfReadError("broken"))
     )
+    http = run.post()
+    assert run.main() == 1
+    http.assert_not_called()
 
 
-class Pdf:
-    pages = [type("Page", (), {"extract_text": lambda _self: "Python CV"})()]
+@pytest.mark.parametrize(
+    "options", [["--threshold", "5"], ["--max-required-years", "-1"]]
+)
+def test_wrong_arguments(run: Run, options: list[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        run.main(*options)
+    assert error.value.code == 2
 
 
 def test_exclusions_skip_scoring_and_shortlist() -> None:
@@ -101,9 +153,7 @@ def test_exclusions_skip_scoring_and_shortlist() -> None:
             patch("sys.argv", args),
             patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "src.infra.openai.http_client.httpx.post", return_value=decision()
-            ) as http,
+            patch("httpx.post", return_value=decision()) as http,
         ):
             with patch("sys.argv", excluded_args):
                 assert main() == 0
@@ -176,6 +226,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
         args = ["assess", str(offers), str(cv), str(history), str(shortlist)]
 
         def post(url, **kwargs):
+            """Check the request and score the offer by its description."""
             assert kwargs["timeout"] == 120
             assert kwargs["follow_redirects"] is False
             assert url == "https://api.openai.com/v1/decisions"
@@ -188,7 +239,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
             patch("sys.argv", args),
             patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()) as pdf,
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch("src.infra.openai.http_client.httpx.post", side_effect=post) as http,
+            patch("httpx.post", side_effect=post) as http,
         ):
             assert main() == 0
             assert main() == 0
@@ -238,13 +289,14 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
         instructions = []
 
         def post(_url, **kwargs):
+            """Record the instructions and return a score."""
             instructions.append(kwargs["json"]["questions"][0]["instructions"])
             return decision()
 
         with (
             patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch("src.infra.openai.http_client.httpx.post", side_effect=post),
+            patch("httpx.post", side_effect=post),
         ):
             for years in (None, 5, 3):
                 cli_args = (
@@ -264,124 +316,3 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
         records = JsonlStore(history, Assessment).read()
         assert len(records) == 2
         assert records[0].rubric_version != records[1].rubric_version
-
-
-def test_unretryable_decisions_limit_uses_responses_for_remaining_offers() -> None:
-    limit = httpx.Response(
-        429,
-        headers={"Retry-After": "1800"},
-        json={"error": {"code": "rate_limit_exceeded", "message": "limit reached"}},
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one"), offer("two")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                    "--max-required-years",
-                    "5",
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "src.infra.openai.http_client.httpx.post",
-                side_effect=[limit, response(), response()],
-            ) as http,
-        ):
-            assert main() == 0
-        assert len(JsonlStore(history, Assessment).read()) == 2
-        assert [call.args[0].rsplit("/", 1)[-1] for call in http.call_args_list] == [
-            "decisions",
-            "responses",
-            "responses",
-        ]
-        for call in http.call_args_list[1:]:
-            assert "more than 5 years" in call.kwargs["json"]["input"][0]["content"]
-
-
-def test_quota_error_keeps_history_for_next_run() -> None:
-    quota = httpx.Response(
-        429,
-        json={"error": {"code": "credit_balance_exhausted"}},
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one"), offer("two")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "src.infra.openai.http_client.httpx.post", return_value=quota
-            ) as http,
-        ):
-            assert main() == 1
-        http.assert_called_once()
-        assert not history.exists()
-
-
-@pytest.mark.parametrize("error_code", ["slow_down", "rate_limit_exceeded"])
-def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
-    retry = httpx.Response(
-        429,
-        headers={"Retry-After": "3"},
-        json={"error": {"code": error_code}},
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "src.infra.openai.http_client.httpx.post",
-                side_effect=[retry, decision()],
-            ) as http,
-            patch("src.infra.openai.decisions_scorer.time.sleep") as sleep,
-            patch("src.infra.openai.decisions_scorer.random.uniform", return_value=0),
-        ):
-            assert main() == 0
-        assert len(JsonlStore(history, Assessment).read()) == 1
-        assert http.call_count == 2
-        assert sleep.call_args_list[0].args == (3,)

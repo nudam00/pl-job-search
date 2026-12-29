@@ -15,6 +15,14 @@ SHORTLIST_COLUMNS = (
     "date_posted",
     "assessed_at",
 )
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_cell(value: object) -> object:
+    """Return the value so that a spreadsheet does not read it as a formula."""
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
 
 
 class CsvStore:
@@ -70,6 +78,9 @@ class CsvStore:
             writer.writeheader()
             for assessment in assessments:
                 writer.writerow(
-                    {name: getattr(assessment, name) for name in SHORTLIST_COLUMNS}
+                    {
+                        name: _safe_cell(getattr(assessment, name))
+                        for name in SHORTLIST_COLUMNS
+                    }
                 )
         return len(assessments)

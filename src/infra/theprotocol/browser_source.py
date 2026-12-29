@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import operator
 import time
 from concurrent.futures import Future
 from contextlib import ExitStack
@@ -11,15 +12,17 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import structlog
 
+from src.application.ports import OfferSourceError
 from src.domain import Offer
 from src.infra.text_parser import TextParser
+from src.infra.web import check_site_url, reading_site_data
 
 from .state_parser import StateParser
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from playwright.sync_api import Page, Route
+    from playwright.sync_api import Page, Request, Route
 
 log = structlog.get_logger(__name__)
 
@@ -38,6 +41,7 @@ class TheProtocolBrowserSource:
         self._last_request = 0.0
         self._resources = ExitStack()
         self._page: Page | None = None
+        self._foreign_redirect: str | None = None
 
     def close(self) -> None:
         """Close Chrome and the Playwright runtime."""
@@ -59,6 +63,7 @@ class TheProtocolBrowserSource:
         Raises:
             ValueError: If the listing URL is invalid or does not contain expected data.
             RuntimeError: If there is an error reading the listing or offer pages in Chrome.
+            OfferSourceError: If a URL leaves the site or the page data has an unexpected shape.
 
         """
         parsed = urlsplit(listing_url)
@@ -74,16 +79,17 @@ class TheProtocolBrowserSource:
             page_query = query + ([("pageNumber", str(number))] if number > 1 else [])
             url = urlunsplit(parsed._replace(query=urlencode(page_query), fragment=""))
             listing = self._listing(url)
-            if listing["page"]["number"] != number:
-                msg = f"Unexpected The Protocol page at {url}"
-                raise ValueError(msg)
-            if number == 1:
-                pages = listing["page"]["count"]
-            for posting in listing["offers"]:
-                urls.setdefault(
-                    posting["id"],
-                    urljoin(url, f"/szczegoly/praca/{posting['offerUrlName']}"),
-                )
+            with reading_site_data(url):
+                if listing["page"]["number"] != number:
+                    msg = f"Unexpected The Protocol page at {url}"
+                    raise ValueError(msg)
+                if number == 1:
+                    pages = operator.index(listing["page"]["count"])
+                for posting in listing["offers"]:
+                    urls.setdefault(
+                        posting["id"],
+                        urljoin(url, f"/szczegoly/praca/{posting['offerUrlName']}"),
+                    )
             number += 1
         seen = set(known_urls or ())
         for url in urls.values():
@@ -93,14 +99,14 @@ class TheProtocolBrowserSource:
                 yield offer
 
     def _listing(self, url: str) -> dict[str, Any]:
-        self._validate_url(url)
-        path = urlsplit(url).path.rstrip("/")
+        path = check_site_url(url, "theprotocol.it").path.rstrip("/")
         if path not in {"/praca", "/filtry"} and not path.startswith("/filtry/"):
             msg = f"Not a The Protocol listing URL: {url}"
             raise ValueError(msg)
-        parser = StateParser()
-        parser.feed(self._get(url))
-        listing = parser.state.get("offersResponse")
+        with reading_site_data(url):
+            parser = StateParser()
+            parser.feed(self._get(url))
+            listing = parser.state.get("offersResponse")
         if (
             not isinstance(listing, dict)
             or not {"page", "offers", "offersCount"} <= listing.keys()
@@ -110,54 +116,56 @@ class TheProtocolBrowserSource:
         return listing
 
     def _offer(self, url: str, source_url: str) -> Offer:
-        self._validate_url(url)
-        path = urlsplit(url).path
+        path = check_site_url(url, "theprotocol.it").path
         if (
             not path.startswith(("/szczegoly/praca/", "/praca/"))
             or ",oferta," not in path
         ):
             msg = f"Unexpected The Protocol offer URL: {url}"
             raise ValueError(msg)
-        parser = StateParser()
-        parser.feed(self._get(url))
-        postings = parser.job_postings()
-        if not postings:
-            msg = f"No JobPosting data found at {url}"
-            raise ValueError(msg)
-        posting = postings[0]
-        company = posting.get("hiringOrganization") or {}
-        places = posting.get("jobLocation") or []
-        places = places if isinstance(places, list) else [places]
-        employment = posting.get("employmentType")
-        text = TextParser()
-        text.feed(posting.get("description") or "")
-        return Offer(
-            url=url,
-            title=posting.get("title") or "",
-            company=company if isinstance(company, str) else company.get("name"),
-            location=", ".join(
-                dict.fromkeys(
-                    place.get("address", {}).get("addressLocality", "")
-                    for place in places
+        with reading_site_data(url):
+            parser = StateParser()
+            parser.feed(self._get(url))
+            postings = parser.job_postings()
+            if not postings:
+                msg = f"No JobPosting data found at {url}"
+                raise ValueError(msg)
+            posting = postings[0]
+            company = posting.get("hiringOrganization") or {}
+            places = posting.get("jobLocation") or []
+            places = places if isinstance(places, list) else [places]
+            employment = posting.get("employmentType")
+            text = TextParser()
+            text.feed(posting.get("description") or "")
+            return Offer(
+                url=url,
+                title=posting.get("title") or "",
+                company=company if isinstance(company, str) else company.get("name"),
+                location=", ".join(
+                    dict.fromkeys(
+                        place.get("address", {}).get("addressLocality", "")
+                        for place in places
+                    )
                 )
+                or None,
+                date_posted=posting.get("datePosted"),
+                valid_through=posting.get("validThrough"),
+                employment_type=(
+                    ", ".join(employment)
+                    if isinstance(employment, list)
+                    else employment
+                ),
+                description=text.text(),
+                salary=posting.get("baseSalary"),
+                source_url=source_url,
             )
-            or None,
-            date_posted=posting.get("datePosted"),
-            valid_through=posting.get("validThrough"),
-            employment_type=(
-                ", ".join(employment) if isinstance(employment, list) else employment
-            ),
-            description=text.text(),
-            salary=posting.get("baseSalary"),
-            source_url=source_url,
-        )
 
     def _allow_navigation(self, route: Route) -> None:
         request = route.request
         if request.is_navigation_request() and request.frame.parent_frame is None:
             try:
-                self._validate_url(request.url)
-            except ValueError:
+                check_site_url(request.url, "theprotocol.it")
+            except OfferSourceError:
                 log.warning("protocol_navigation_blocked", url=request.url)
                 route.abort()
                 return
@@ -176,8 +184,25 @@ class TheProtocolBrowserSource:
             return
         route.continue_()
 
+    def _record_redirect(self, request: Request) -> None:
+        # The route handler may not see server redirects, so they are checked here.
+        if (
+            request.is_navigation_request()
+            and request.redirected_from is not None
+            and request.frame.parent_frame is None
+        ):
+            try:
+                check_site_url(request.url, "theprotocol.it")
+            except OfferSourceError:
+                self._foreign_redirect = self._foreign_redirect or request.url
+
+    def _check_redirects(self) -> None:
+        if self._foreign_redirect is not None:
+            msg = f"Redirect outside theprotocol.it: {self._foreign_redirect}"
+            raise OfferSourceError(msg)
+
     def _get(self, url: str) -> str:
-        self._validate_url(url)
+        check_site_url(url, "theprotocol.it")
         try:
             from playwright import sync_api  # noqa: PLC0415 - optional browser extra
         except ImportError as exc:
@@ -192,12 +217,17 @@ class TheProtocolBrowserSource:
         try:
             if self._page is None:
                 playwright = self._resources.enter_context(sync_api.sync_playwright())
-                browser = playwright.chromium.launch(channel="chrome", headless=False)
+                browser = playwright.chromium.launch(
+                    channel="chrome", headless=False, chromium_sandbox=True
+                )
                 self._resources.callback(browser.close)
                 context = browser.new_context(service_workers="block")
                 context.route("**/*", self._allow_navigation)
+                context.on("request", self._record_redirect)
                 self._page = context.new_page()
+            self._foreign_redirect = None
             self._page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            self._check_redirects()
             state = self._page.locator("script#__NEXT_DATA__")
             try:
                 state.wait_for(state="attached", timeout=10000)
@@ -208,7 +238,8 @@ class TheProtocolBrowserSource:
                     "Complete any challenge in Chrome, then press Enter here when the page is visible: ",
                 )
                 state.wait_for(state="attached", timeout=10000)
-            self._validate_url(self._page.url)
+            self._check_redirects()
+            check_site_url(self._page.url, "theprotocol.it")
             return self._page.content()
         except (sync_api.Error, EOFError, OSError) as exc:
             msg = f"Cannot read {url} in Chrome: {exc}"
@@ -233,16 +264,3 @@ class TheProtocolBrowserSource:
         while not confirmation.done():
             page.wait_for_timeout(100)
         confirmation.result()
-
-    @staticmethod
-    def _validate_url(url: str) -> None:
-        parsed = urlsplit(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "theprotocol.it"
-            or parsed.port not in {None, 443}
-            or parsed.username is not None
-            or parsed.password is not None
-        ):
-            msg = f"Unexpected The Protocol URL: {url}"
-            raise ValueError(msg)

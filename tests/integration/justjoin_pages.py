@@ -43,10 +43,12 @@ def next_link(href: str) -> str:
     return f'<a aria-label="Next" href="{href}">Next</a>'
 
 
-def run_collect(monkeypatch: pytest.MonkeyPatch, root: Path) -> int:
+def run_collect(
+    monkeypatch: pytest.MonkeyPatch, root: Path, listing: str = LISTING
+) -> int:
     """Run the `collect` command on one listing."""
     listings = root / "listings.csv"
-    listings.write_text(f"url\n{LISTING}\n", encoding="utf-8")
+    listings.write_text(f"url\n{listing}\n", encoding="utf-8")
     argv = ["collect", str(listings), str(root / "offers.jsonl")]
     monkeypatch.setattr("sys.argv", argv)
     return main()

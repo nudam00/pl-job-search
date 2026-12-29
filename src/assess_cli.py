@@ -160,7 +160,7 @@ def main() -> int:
             ],
         )
     except (OSError, ValueError) as exc:
-        log.exception("assessment_failed", error=str(exc))
+        log.error("assessment_failed", error=str(exc))  # noqa: TRY400
         return 1
     log.info(
         "assessment_finished",

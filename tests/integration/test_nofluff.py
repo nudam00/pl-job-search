@@ -2,12 +2,15 @@ import json
 import time
 from contextlib import closing
 from email.utils import formatdate
+from pathlib import Path
 
 import httpx
 import pytest
 
+from src.application.ports import OfferSourceError
 from src.domain import Offer
 from src.infra.nofluff import NoFluffHtmlSource
+from tests.integration.justjoin_pages import run_collect
 
 pytestmark = pytest.mark.usefixtures("clock")
 
@@ -172,16 +175,16 @@ def test_known_offer_is_not_fetched(site) -> None:
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "message"),
     [
-        "http://nofluffjobs.com/pl/python",
-        "https://other.example/pl/python",
-        "https://nofluffjobs.com/pl/job/x",
-        "https://nofluffjobs.com/en/python",
+        ("http://nofluffjobs.com/pl/python", "Unexpected nofluffjobs.com URL"),
+        ("https://other.example/pl/python", "Unexpected nofluffjobs.com URL"),
+        ("https://nofluffjobs.com/pl/job/x", "Not a No Fluff Jobs"),
+        ("https://nofluffjobs.com/en/python", "Not a No Fluff Jobs"),
     ],
 )
-def test_rejects_other_urls(site, url: str) -> None:
-    with pytest.raises((ValueError, RuntimeError), match="Not a No Fluff Jobs"):
+def test_rejects_other_urls(site, url: str, message: str) -> None:
+    with pytest.raises((ValueError, RuntimeError), match=message):
         collect(url)
     assert site.requests == []
 
@@ -249,3 +252,45 @@ def test_http_error_fails(site) -> None:
     site.pages[LISTING] = httpx.Response(500)
     with pytest.raises((ValueError, RuntimeError), match="Cannot fetch"):
         collect()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://nofluffjobs.com:8443",
+        "https://user:pw@nofluffjobs.com",
+        "https://nofluffjobs.com:bad",
+    ],
+)
+def test_rejects_foreign_port_and_credentials(site, origin: str) -> None:
+    with pytest.raises(OfferSourceError, match="URL"):
+        collect(f"{origin}/pl/python")
+    assert site.requests == []
+
+
+@pytest.mark.parametrize(
+    ("listing", "offer"),
+    [
+        (listing_page([{}]), None),
+        (httpx.Response(200, text='<script id="serverApp-state">{x</script>'), None),
+        (
+            listing_page([{"id": "a", "url": SLUG}]),
+            offer_page({"requirements": {"musts": [{}]}}),
+        ),
+    ],
+)
+def test_changed_site_data_is_reported(
+    site,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    listing: httpx.Response,
+    offer: httpx.Response | None,
+) -> None:
+    site.pages = {LISTING: listing}
+    if offer is not None:
+        site.pages[OFFER] = offer
+
+    assert run_collect(monkeypatch, tmp_path, LISTING) == 1
+
+    assert "the site may have changed" in capsys.readouterr().err

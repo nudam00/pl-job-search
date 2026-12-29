@@ -10,6 +10,10 @@ class ScorerUnavailableError(RuntimeError):
     """Raised when the scorer is unavailable due to an error with the API request."""
 
 
+class InvalidScoreError(ValueError):
+    """Raised when the answer for one offer cannot be used."""
+
+
 @runtime_checkable
 class OfferSource(Protocol):
     """Collect offers from a listing."""
@@ -26,6 +30,7 @@ class OfferSource(Protocol):
 
         Raises:
             ValueError: If there is a pagination loop or unexpected URL format.
+            OfferSourceError: If the source cannot continue.
 
         """
         ...
@@ -51,3 +56,7 @@ class MatchScorer(Protocol):
 
         """
         ...
+
+
+class OfferSourceError(RuntimeError):
+    """Raised when a source cannot continue."""

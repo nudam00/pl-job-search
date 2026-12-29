@@ -13,6 +13,7 @@ import structlog
 
 from src.domain import Offer
 from src.infra.text_parser import TextParser
+from src.infra.web import check_site_url, reading_site_data
 
 from .state_parser import StateParser
 
@@ -63,53 +64,51 @@ class NoFluffHtmlSource:
 
         """
         listing = self._listing(listing_url)
-        use_api = listing["exactMatchesPages"] > 1
-        if use_api:
-            search = {
-                "rawSearch": listing.get("rawSearch", ""),
-                "criteriaSearch": listing.get("criteriaSearch", {}),
-            }
-            sort = dict(parse_qsl(urlparse(listing_url).query)).get("sort")
-            listing = self._search_page(search, 1, sort=sort, limit=listing["divs"])
-        postings = self._postings(listing, use_api=use_api)
-        expected = listing.get("divs")
-        if expected is not None and len(postings) != expected:
-            msg = (
-                f"Incomplete No Fluff Jobs listing: found {len(postings)} "
-                f"unique offers, expected {expected} at {listing_url}"
-            )
-            raise RuntimeError(msg)
+        with reading_site_data(listing_url):
+            use_api = listing["exactMatchesPages"] > 1
+            if use_api:
+                search = {
+                    "rawSearch": listing.get("rawSearch", ""),
+                    "criteriaSearch": listing.get("criteriaSearch", {}),
+                }
+                sort = dict(parse_qsl(urlparse(listing_url).query)).get("sort")
+                listing = self._search_page(search, 1, sort=sort, limit=listing["divs"])
+            postings = self._postings(listing, use_api=use_api)
+            expected = listing.get("divs")
+            if expected is not None and len(postings) != expected:
+                msg = (
+                    f"Incomplete No Fluff Jobs listing: found {len(postings)} "
+                    f"unique offers, expected {expected} at {listing_url}"
+                )
+                raise RuntimeError(msg)
         seen_offers = set(known_urls or ())
         for posting in postings:
-            slug = posting.get("url") or posting["location"]["places"][0]["url"]
-            url = urljoin(listing_url, f"/pl/job/{slug}")
+            with reading_site_data(listing_url):
+                slug = posting.get("url") or posting["location"]["places"][0]["url"]
+                url = urljoin(listing_url, f"/pl/job/{slug}")
             if url not in seen_offers:
                 offer = self._offer(url, listing_url)
                 seen_offers.add(url)
                 yield offer
 
     def _listing(self, url: str) -> dict[str, Any]:
-        parsed = urlparse(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "nofluffjobs.com"
-            or not parsed.path.startswith("/pl/")
-            or parsed.path.startswith("/pl/job/")
-        ):
+        path = check_site_url(url, "nofluffjobs.com").path
+        if not path.startswith("/pl/") or path.startswith("/pl/job/"):
             msg = f"Not a No Fluff Jobs listing URL: {url}"
             raise ValueError(msg)
-        parser = StateParser()
-        parser.feed(self._get(url))
-        listing = next(
-            (
-                value
-                for value in parser.state.values()
-                if isinstance(value, dict)
-                and "exactMatchesPages" in value
-                and "postings" in value
-            ),
-            None,
-        )
+        with reading_site_data(url):
+            parser = StateParser()
+            parser.feed(self._get(url))
+            listing = next(
+                (
+                    value
+                    for value in parser.state.values()
+                    if isinstance(value, dict)
+                    and "exactMatchesPages" in value
+                    and "postings" in value
+                ),
+                None,
+            )
         if listing is None:
             msg = f"No listing data found at {url}"
             raise ValueError(msg)
@@ -145,67 +144,71 @@ class NoFluffHtmlSource:
         return list(unique.values())
 
     def _offer(self, url: str, source_url: str) -> Offer:
-        parsed = urlparse(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "nofluffjobs.com"
-            or not parsed.path.startswith("/pl/job/")
-        ):
+        parsed = check_site_url(url, "nofluffjobs.com")
+        if not parsed.path.startswith("/pl/job/"):
             msg = f"Unexpected offer URL: {url}"
             raise ValueError(msg)
-        parser = StateParser()
-        parser.feed(self._get(url))
-        posting = next(
-            (
-                value
-                for key, value in parser.state.items()
-                if isinstance(value, dict)
-                and (
-                    key.startswith("/posting/")
-                    or value.get("postingUrl") == parsed.path.removeprefix("/pl/job/")
-                )
-            ),
-            None,
-        )
-        if posting is None:
-            msg = f"No posting data found at {url}"
-            raise ValueError(msg)
-        requirements = posting.get("requirements") or {}
-        description_html = "\n".join(
-            part
-            for part in (
-                requirements.get("description"),
-                (posting.get("details") or {}).get("description"),
-                "Required: "
-                + ", ".join(item["value"] for item in requirements.get("musts", [])),
-                "Preferred: "
-                + ", ".join(item["value"] for item in requirements.get("nices", [])),
+        with reading_site_data(url):
+            parser = StateParser()
+            parser.feed(self._get(url))
+            posting = next(
+                (
+                    value
+                    for key, value in parser.state.items()
+                    if isinstance(value, dict)
+                    and (
+                        key.startswith("/posting/")
+                        or value.get("postingUrl")
+                        == parsed.path.removeprefix("/pl/job/")
+                    )
+                ),
+                None,
             )
-            if part
-        )
-        text_parser = TextParser()
-        text_parser.feed(description_html)
-        places = (posting.get("location") or {}).get("places") or []
-        return Offer(
-            url=url,
-            title=posting.get("title") or "",
-            company=(posting.get("company") or {}).get("name"),
-            location=places[0].get("city") if places else None,
-            date_posted=(
-                datetime.fromtimestamp(posting["posted"] / 1000, UTC).date().isoformat()
-                if posting.get("posted")
-                else None
-            ),
-            valid_through=posting.get("expiresAt"),
-            employment_type=", ".join(
-                (posting.get("essentials") or {})
-                .get("originalSalary", {})
-                .get("types", {})
-            ),
-            description=text_parser.text(),
-            salary=(posting.get("essentials") or {}).get("originalSalary"),
-            source_url=source_url,
-        )
+            if posting is None:
+                msg = f"No posting data found at {url}"
+                raise ValueError(msg)
+            requirements = posting.get("requirements") or {}
+            description_html = "\n".join(
+                part
+                for part in (
+                    requirements.get("description"),
+                    (posting.get("details") or {}).get("description"),
+                    "Required: "
+                    + ", ".join(
+                        item["value"] for item in requirements.get("musts", [])
+                    ),
+                    "Preferred: "
+                    + ", ".join(
+                        item["value"] for item in requirements.get("nices", [])
+                    ),
+                )
+                if part
+            )
+            text_parser = TextParser()
+            text_parser.feed(description_html)
+            places = (posting.get("location") or {}).get("places") or []
+            return Offer(
+                url=url,
+                title=posting.get("title") or "",
+                company=(posting.get("company") or {}).get("name"),
+                location=places[0].get("city") if places else None,
+                date_posted=(
+                    datetime.fromtimestamp(posting["posted"] / 1000, UTC)
+                    .date()
+                    .isoformat()
+                    if posting.get("posted")
+                    else None
+                ),
+                valid_through=posting.get("expiresAt"),
+                employment_type=", ".join(
+                    (posting.get("essentials") or {})
+                    .get("originalSalary", {})
+                    .get("types", {})
+                ),
+                description=text_parser.text(),
+                salary=(posting.get("essentials") or {}).get("originalSalary"),
+                source_url=source_url,
+            )
 
     def _get(
         self,
@@ -216,10 +219,7 @@ class NoFluffHtmlSource:
         sort: str | None = None,
         limit: int = 20,
     ) -> str:
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "nofluffjobs.com":
-            msg = f"Unexpected fetch URL: {url}"
-            raise ValueError(msg)
+        check_site_url(url, "nofluffjobs.com")
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
             remaining = self.delay_seconds - (time.monotonic() - self._last_request)
             if remaining > 0:

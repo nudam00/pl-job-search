@@ -9,8 +9,10 @@ then fixes, then the move to an installable package, then the split into smaller
 
 ## Status
 
-- Done: `GLOSSARY.md` defines the terms Rubric and Exclusions. PR 1 (tests, their docstring rule and the coverage threshold); no code in `src/` has changed.
-- Next: PR 2. The PRs are merged in order; each starts from `main` with the previous one merged.
+- Done: `GLOSSARY.md` defines the terms Rubric and Exclusions. PR 1 (tests, their docstring rule and the coverage threshold) and PR 2 (fixes of site data handling and error reporting).
+  Decisions requests send no `store` field, because the OpenAI API reference could not be reached.
+- Next: PR 3. The live check in the merge condition of PR 2 is left to the owner.
+- The PRs are merged in order; each starts from `main` with the previous one merged.
 - The release is 2.0.0. The owner merges the release-please pull request only after PR 5.
 
 ## Dependencies
@@ -198,16 +200,16 @@ A site that was already broken before this PR becomes a separate task.
 
 Steps:
 
-- [ ] Write a parametrized `test_rejects_foreign_port_and_credentials` for Just Join IT and No Fluff Jobs: `https://HOST:8443/...`, `https://user:pw@HOST/...` and `https://HOST:bad/...`
+- [x] Write a parametrized `test_rejects_foreign_port_and_credentials` for Just Join IT and No Fluff Jobs: `https://HOST:8443/...`, `https://user:pw@HOST/...` and `https://HOST:bad/...`
   as listing URL, and for Just Join IT also as offer URL and as next link. Assert an error and no request to that URL. Run it: FAIL.
-- [ ] Write a parametrized `test_changed_site_data_is_reported` that runs `main()` of `collect` and asserts exit code 1 and `the site may have changed` in stderr:
+- [x] Write a parametrized `test_changed_site_data_is_reported` that runs `main()` of `collect` and asserts exit code 1 and `the site may have changed` in stderr:
   Just Join IT item without `url` and JSON-LD that is a list; No Fluff Jobs posting without `id` and `url`, a state with broken JSON, `musts` without `value`;
   The Protocol listing without `page["count"]` and posting without `offerUrlName`. Run it: FAIL with tracebacks.
-- [ ] Implement the error and both functions.
-- [ ] Replace all scheme and host conditions in the three sources, including the one before each fetch, with `check_site_url`. Keep the path conditions and their messages.
+- [x] Implement the error and both functions.
+- [x] Replace all scheme and host conditions in the three sources, including the one before each fetch, with `check_site_url`. Keep the path conditions and their messages.
   In `_allow_navigation`, catch `OfferSourceError`.
-- [ ] Wrap reading page data in each source in `reading_site_data`. Never put a `yield` of an offer inside the block.
-- [ ] Run both tests. Expected: PASS.
+- [x] Wrap reading page data in each source in `reading_site_data`. Never put a `yield` of an offer inside the block.
+- [x] Run both tests. Expected: PASS.
 
 ### Task 2.2: Chrome sandbox and redirects
 
@@ -216,13 +218,13 @@ Steps:
 Playwright documents `chromium_sandbox` with the default `false`, and a new `Request` object with `redirected_from` for each server redirect.
 The route handler may not see such requests, so they are recorded with the `request` event of the browser context.
 
-- [ ] Write `test_chrome_uses_its_sandbox`: `chrome.launch_options["chromium_sandbox"] is True`. Run it: FAIL.
-- [ ] Write `test_redirect_through_other_site_fails`: during `goto`, the fake emits a main-frame navigation request to `https://other.example/` with `redirected_from` set,
+- [x] Write `test_chrome_uses_its_sandbox`: `chrome.launch_options["chromium_sandbox"] is True`. Run it: FAIL.
+- [x] Write `test_redirect_through_other_site_fails`: during `goto`, the fake emits a main-frame navigation request to `https://other.example/` with `redirected_from` set,
   while `page.url` ends on the site. Assert an error, no prompt, and that `page.content()` was not called. Add a passing case with a redirect inside the site. Run it: FAIL.
-- [ ] Pass `chromium_sandbox=True` to `launch`.
-- [ ] Register `context.on("request", self._record_redirect)`. For main-frame navigation requests with `redirected_from` set, store the first URL that `check_site_url` refuses.
+- [x] Pass `chromium_sandbox=True` to `launch`.
+- [x] Register `context.on("request", self._record_redirect)`. For main-frame navigation requests with `redirected_from` set, store the first URL that `check_site_url` refuses.
   Clear it before `goto`. Raise `OfferSourceError` with `Redirect outside theprotocol.it: {url}` right after `goto` and again before reading the content.
-- [ ] Run the tests of The Protocol. Expected: PASS.
+- [x] Run the tests of The Protocol. Expected: PASS.
 
 ### Task 2.3: Shortlist, logs and CV cache
 
@@ -230,17 +232,17 @@ The route handler may not see such requests, so they are recorded with the `requ
 `tests/integration/test_storage.py`,
 `tests/integration/test_assess.py`.
 
-- [ ] Write a parametrized `test_shortlist_neutralizes_formulas`: titles starting with `=`, `+`, `-`, `@`, tab and carriage return are written with a leading `'`; `C++ (=senior)` and
+- [x] Write a parametrized `test_shortlist_neutralizes_formulas`: titles starting with `=`, `+`, `-`, `@`, tab and carriage return are written with a leading `'`; `C++ (=senior)` and
   a number stay unchanged. Run it: FAIL. Then add `_safe_cell(value: object) -> object` in `csv_store.py` and use it for every cell.
-- [ ] Write `test_logs_escape_control_characters`: after `configure_logging()`, log `error="a\x1b[31m\u202e\nb"` and `url="q\x1bz"`. Assert that `\x1b` and `\u202e` are not in stderr
+- [x] Write `test_logs_escape_control_characters`: after `configure_logging()`, log `error="a\x1b[31m\u202e\nb"` and `url="q\x1bz"`. Assert that `\x1b` and `\u202e` are not in stderr
   and that the message is one line. Run it: FAIL. Then add a structlog processor `_escape_control_characters` before the renderer that replaces each character of a string value for which
   `str.isprintable()` is false with its `unicode_escape` form. Polish letters stay readable.
-- [ ] Write `test_cv_text_is_not_cached`: after `main()` no `cv.profile.json` exists, and an existing one with other text and the right hash is not used. Change the
+- [x] Write `test_cv_text_is_not_cached`: after `main()` no `cv.profile.json` exists, and an existing one with other text and the right hash is not used. Change the
   assertions about the number of PDF reads in `test_history_shortlist_threshold_and_cv_change` to one read per run. Run them: FAIL.
-- [ ] Remove the cache from `PdfCvReader`. Its `read` returns `tuple[str, str]`.
-- [ ] In `README.md`, delete the sentence about `cv.profile.json` and add that a file with this name from an earlier version can be deleted. Keep `*.profile.json` in
+- [x] Remove the cache from `PdfCvReader`. Its `read` returns `tuple[str, str]`.
+- [x] In `README.md`, delete the sentence about `cv.profile.json` and add that a file with this name from an earlier version can be deleted. Keep `*.profile.json` in
   `.gitignore`, because such files hold CV text.
-- [ ] Run the three test files. Expected: PASS.
+- [x] Run the three test files. Expected: PASS.
 
 ### Task 2.4: Saved files and OpenAI answers
 
@@ -248,22 +250,22 @@ The route handler may not see such requests, so they are recorded with the `requ
 
 **Produces:** `class InvalidScoreError(ValueError)` in `src/application/ports.py`: the answer for one offer cannot be used.
 
-- [ ] Write `test_unicode_line_separators_survive`: write and append offers whose description contains U+2028, U+2029 and U+0085, then read them back equal. Run it: FAIL.
-- [ ] Write a parametrized `test_broken_record_names_file_and_line`, with a valid first line and as second line: a missing field, an unknown field, a list, `"title": null`,
+- [x] Write `test_unicode_line_separators_survive`: write and append offers whose description contains U+2028, U+2029 and U+0085, then read them back equal. Run it: FAIL.
+- [x] Write a parametrized `test_broken_record_names_file_and_line`, with a valid first line and as second line: a missing field, an unknown field, a list, `"title": null`,
   a cut line `{"url": "https`. Assert `ValueError` matching `offers.jsonl, line 2`. For assessments add `"score": "3"`. Run it: FAIL.
-- [ ] In `JsonlStore.read`, split the text with `split("\n")` and build each record in a helper that raises `ValueError` with `{path}, line {number}: {reason}`. Besides the field names,
+- [x] In `JsonlStore.read`, split the text with `split("\n")` and build each record in a helper that raises `ValueError` with `{path}, line {number}: {reason}`. Besides the field names,
   check only fields annotated exactly `str` (must be a string) and `float` (must be a number). Leave optional fields unchecked, so that existing files stay readable. A
   file that is not UTF-8 is reported with its path.
-- [ ] Write a parametrized `test_response_that_is_not_an_object_skips_offer`: the first answer has status 200 and the body `[]`, `"text"` or `not json`, the second is valid. Assert exit code 1, one
+- [x] Write a parametrized `test_response_that_is_not_an_object_skips_offer`: the first answer has status 200 and the body `[]`, `"text"` or `not json`, the second is valid. Assert exit code 1, one
   saved assessment and no traceback in stderr. Repeat it for the Responses fallback. Run it: FAIL.
-- [ ] In `OpenAIHttpClient.post`, raise `InvalidScoreError("Invalid OpenAI JSON response")` for a body that is not JSON or not an object.
-- [ ] Write `test_expected_errors_are_one_line`: `main()` of `assess` with a missing offers file and with a broken record returns 1, and stderr has one line without `Traceback`. Run it: FAIL.
+- [x] In `OpenAIHttpClient.post`, raise `InvalidScoreError("Invalid OpenAI JSON response")` for a body that is not JSON or not an object.
+- [x] Write `test_expected_errors_are_one_line`: `main()` of `assess` with a missing offers file and with a broken record returns 1, and stderr has one line without `Traceback`. Run it: FAIL.
   Then replace `log.exception` in `assess_cli.py` with `log.error`, as in `collect_cli.py`.
-- [ ] Look up in the OpenAI API reference whether `POST /v1/decisions` accepts `store`. If it does, send `"store": False` and assert it in a test. If it does not, or the page cannot be reached, do not
+- [x] Look up in the OpenAI API reference whether `POST /v1/decisions` accepts `store`. If it does, send `"store": False` and assert it in a test. If it does not, or the page cannot be reached, do not
   send it and add to "Privacy and cost" in `README.md`: Responses requests are sent with `store: false`; for Decisions requests this project sets no storage option, so
   the retention rules of the OpenAI account apply.
   Name the outcome in the PR description.
-- [ ] Run `bash .harness/check.sh`. Expected: passes with at least 90% coverage.
+- [x] Run `bash .harness/check.sh`. Expected: passes with at least 90% coverage.
 
 ## PR 3: feat!: install the package and run it as pl-job-search
 

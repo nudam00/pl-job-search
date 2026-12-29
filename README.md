@@ -98,7 +98,8 @@ Changing the scoring rubric or `--max-required-years` still reassesses offers in
 
 Files in `data/` and `.env` are ignored by Git; do not add private data to commits manually.
 The CLI reads `OPENAI_API_KEY` from the environment. Direct `uv` commands need it set in the shell; `just` also loads it from `.env` if present.
-Extracted CV text is cached beside the PDF as `cv.profile.json` and refreshed when the PDF changes.
+A `cv.profile.json` file beside the PDF, left by an earlier version, is no longer used and can be deleted.
+Responses requests are sent with `store: false`. For Decisions requests this project sets no storage option, so the retention rules of the OpenAI account apply.
 
 ## Development
 

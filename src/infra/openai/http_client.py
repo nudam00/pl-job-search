@@ -5,6 +5,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from src.application.ports import InvalidScoreError
+
 REQUEST_TIMEOUT_SECONDS = 120
 
 
@@ -66,7 +68,7 @@ class OpenAIHttpClient:
         Raises:
             OpenAIHttpError: If there is an HTTP error while interacting with the OpenAI API.
             RuntimeError: If the request cannot reach the OpenAI API.
-            TypeError: If the response is not a valid JSON object.
+            InvalidScoreError: If the response is not a valid JSON object.
 
         """
         url = f"https://api.openai.com{path}"
@@ -83,7 +85,6 @@ class OpenAIHttpClient:
                 follow_redirects=False,
             )
             response.raise_for_status()
-            data = response.json()
         except httpx.HTTPStatusError as exc:
             try:
                 body = exc.response.json()
@@ -102,7 +103,11 @@ class OpenAIHttpClient:
         except httpx.RequestError as exc:
             msg = f"OpenAI request failed: {exc}"
             raise RuntimeError(msg) from exc
+        msg = "Invalid OpenAI JSON response"
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise InvalidScoreError(msg) from exc
         if not isinstance(data, dict):
-            msg = "Invalid OpenAI JSON response"
-            raise TypeError(msg)
+            raise InvalidScoreError(msg)
         return data

@@ -244,7 +244,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
             assert main() == 0
             assert main() == 0
             assert http.call_count == 2
-            pdf.assert_called_once()
+            assert pdf.call_count == 2
 
             with patch("sys.argv", [*args, "--threshold", "1"]):
                 assert main() == 0
@@ -265,7 +265,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
         assert records[-1].url == offer("three").url
         assert records[0].cv_hash != records[-1].cv_hash
         assert http.call_count == 3
-        assert pdf.call_count == 2
+        assert pdf.call_count == 5
         assert not history.with_suffix(".offers.jsonl").exists()
         with shortlist.open(newline="", encoding="utf-8") as file:
             assert [row["url"] for row in csv.DictReader(file)] == [offer("one").url]
@@ -316,3 +316,34 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
         records = JsonlStore(history, Assessment).read()
         assert len(records) == 2
         assert records[0].rubric_version != records[1].rubric_version
+
+
+def test_cv_text_is_not_cached(run: Run) -> None:
+    cache = run.cv.with_suffix(".profile.json")
+    run.post(decision())
+    assert run.main() == 0
+    assert not cache.exists()
+
+    old = {"cv_hash": hashlib.sha256(b"CV").hexdigest(), "text": "Old CV"}
+    cache.write_text(json.dumps(old), encoding="utf-8")
+    run.history.unlink()
+    http = run.post(decision())
+    assert run.main() == 0
+
+    assert "Python CV" in http.call_args.kwargs["json"]["input"]
+
+
+@pytest.mark.parametrize("contents", [None, '{"url": "https'])
+def test_expected_errors_are_one_line(
+    run: Run, capsys: pytest.CaptureFixture[str], contents: str | None
+) -> None:
+    if contents is None:
+        run.offers.unlink()
+    else:
+        run.offers.write_text(contents, encoding="utf-8")
+
+    assert run.main() == 1
+
+    output = capsys.readouterr().err
+    assert output.count("\n") == 1
+    assert "Traceback" not in output

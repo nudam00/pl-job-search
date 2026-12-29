@@ -3,11 +3,12 @@
 import time
 from collections.abc import Iterator
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
 
 import httpx
 
 from src.domain import Offer
+from src.infra.web import check_site_url, reading_site_data
 
 from .json_ld_parser import JsonLdParser
 
@@ -50,12 +51,8 @@ class JustJoinHtmlSource:
             ValueError: If there is a pagination loop or unexpected URL format.
 
         """
-        parsed = urlparse(listing_url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "justjoin.it"
-            or not parsed.path.startswith("/job-offers/")
-        ):
+        listing_path = check_site_url(listing_url, "justjoin.it").path
+        if not listing_path.startswith("/job-offers/"):
             msg = f"Not a Just Join IT listing URL: {listing_url}"
             raise ValueError(msg)
         seen_pages: set[str] = set()
@@ -68,79 +65,76 @@ class JustJoinHtmlSource:
             seen_pages.add(page_url)
             items, next_url = self._listing(page_url)
             for item in items:
-                if item["url"] not in seen_offers:
+                with reading_site_data(page_url):
+                    url = item["url"]
+                    known = url in seen_offers
+                if not known:
                     offer = self._offer(item, page_url)
-                    seen_offers.add(item["url"])
+                    seen_offers.add(url)
                     yield offer
-            if next_url:
-                parsed = urlparse(next_url)
-                if (
-                    parsed.scheme != "https"
-                    or parsed.hostname != "justjoin.it"
-                    or parsed.path != urlparse(listing_url).path
-                ):
-                    msg = f"Unexpected next page URL: {next_url}"
-                    raise ValueError(msg)
+            if (
+                next_url
+                and check_site_url(next_url, "justjoin.it").path != listing_path
+            ):
+                msg = f"Unexpected next page URL: {next_url}"
+                raise ValueError(msg)
             page_url = next_url
 
     def _listing(self, url: str) -> tuple[list[dict[str, Any]], str | None]:
-        parser = JsonLdParser()
-        parser.feed(self._get(url))
-        items = next(
-            (
-                doc["mainEntity"]["itemListElement"]
-                for doc in parser.documents
-                if isinstance(doc.get("mainEntity"), dict)
-                and doc["mainEntity"].get("@type") == "ItemList"
-            ),
-            None,
-        )
+        with reading_site_data(url):
+            parser = JsonLdParser()
+            parser.feed(self._get(url))
+            items = next(
+                (
+                    doc["mainEntity"]["itemListElement"]
+                    for doc in parser.documents
+                    if isinstance(doc.get("mainEntity"), dict)
+                    and doc["mainEntity"].get("@type") == "ItemList"
+                ),
+                None,
+            )
         if items is None:
             msg = f"No ItemList JSON-LD found at {url}"
             raise ValueError(msg)
         return items, urljoin(url, parser.next_url) if parser.next_url else None
 
     def _offer(self, item: dict[str, Any], source_url: str) -> Offer:
-        url = item["url"]
-        parsed = urlparse(url)
-        if (
-            parsed.scheme != "https"
-            or parsed.hostname != "justjoin.it"
-            or not parsed.path.startswith("/job-offer/")
-        ):
+        with reading_site_data(source_url):
+            url = item["url"]
+            path = check_site_url(url, "justjoin.it").path
+        if not path.startswith("/job-offer/"):
             msg = f"Unexpected offer URL: {url}"
             raise ValueError(msg)
-        parser = JsonLdParser()
-        parser.feed(self._get(url))
-        posting = next(
-            (doc for doc in parser.documents if doc.get("@type") == "JobPosting"), None
-        )
-        if posting is None:
-            msg = f"No JobPosting JSON-LD found at {url}"
-            raise ValueError(msg)
-        organization = posting.get("hiringOrganization") or {}
-        place = posting.get("jobLocation") or {}
-        if isinstance(place, list):
-            place = place[0] if place else {}
-        address = place.get("address") or {}
-        return Offer(
-            url=url,
-            title=posting.get("title") or item.get("name") or "",
-            company=organization.get("name"),
-            location=address.get("addressLocality"),
-            date_posted=posting.get("datePosted"),
-            valid_through=posting.get("validThrough"),
-            employment_type=posting.get("employmentType"),
-            description=posting.get("description"),
-            salary=posting.get("baseSalary"),
-            source_url=source_url,
-        )
+        with reading_site_data(url):
+            parser = JsonLdParser()
+            parser.feed(self._get(url))
+            posting = next(
+                (doc for doc in parser.documents if doc.get("@type") == "JobPosting"),
+                None,
+            )
+            if posting is None:
+                msg = f"No JobPosting JSON-LD found at {url}"
+                raise ValueError(msg)
+            organization = posting.get("hiringOrganization") or {}
+            place = posting.get("jobLocation") or {}
+            if isinstance(place, list):
+                place = place[0] if place else {}
+            address = place.get("address") or {}
+            return Offer(
+                url=url,
+                title=posting.get("title") or item.get("name") or "",
+                company=organization.get("name"),
+                location=address.get("addressLocality"),
+                date_posted=posting.get("datePosted"),
+                valid_through=posting.get("validThrough"),
+                employment_type=posting.get("employmentType"),
+                description=posting.get("description"),
+                salary=posting.get("baseSalary"),
+                source_url=source_url,
+            )
 
     def _get(self, url: str) -> str:
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "justjoin.it":
-            msg = f"Unexpected fetch URL: {url}"
-            raise ValueError(msg)
+        check_site_url(url, "justjoin.it")
         remaining = self.delay_seconds - (time.monotonic() - self._last_request)
         if remaining > 0:
             time.sleep(remaining)

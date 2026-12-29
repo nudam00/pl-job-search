@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import httpx
 import pytest
 
+from src.application.ports import OfferSourceError
 from src.collect_cli import main
 from src.domain import Offer
 from src.infra.justjoin import JustJoinHtmlSource
@@ -133,3 +134,48 @@ def test_first_location_and_html_description_are_saved(
     saved = json.loads((tmp_path / "offers.jsonl").read_text(encoding="utf-8"))
     assert saved["location"] == "Warsaw"
     assert saved["description"] == "<p>Build <b>AI</b></p>"
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://justjoin.it:8443",
+        "https://user:pw@justjoin.it",
+        "https://justjoin.it:bad",
+    ],
+)
+@pytest.mark.parametrize("place", ["listing", "offer", "next link"])
+def test_rejects_foreign_port_and_credentials(site, origin: str, place: str) -> None:
+    listing = LISTING
+    foreign = f"{origin}/job-offers/all-locations/ai?page=2"
+    if place == "listing":
+        listing = foreign
+    elif place == "offer":
+        site.pages[LISTING] = html_page(listing_page(f"{origin}/job-offer/one"))
+    else:
+        site.pages[LISTING] = html_page(listing_page(next_link=next_link(foreign)))
+    with pytest.raises(OfferSourceError, match="URL"):
+        collect(listing)
+    assert len(site.requests) == (0 if place == "listing" else 1)
+
+
+@pytest.mark.parametrize(
+    ("listing", "offer_page"),
+    [
+        (page({"mainEntity": {"@type": "ItemList", "itemListElement": [{}]}}), ""),
+        (listing_page(OFFER_ONE), page([])),
+    ],
+)
+def test_changed_site_data_is_reported(
+    site,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    listing: str,
+    offer_page: str,
+) -> None:
+    site.pages = {LISTING: html_page(listing), OFFER_ONE: html_page(offer_page)}
+
+    assert run_collect(monkeypatch, tmp_path) == 1
+
+    assert "the site may have changed" in capsys.readouterr().err

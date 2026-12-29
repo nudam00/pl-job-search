@@ -209,3 +209,32 @@ def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
         assert len(JsonlStore(history, Assessment).read()) == 1
         assert http.call_count == 2
         assert sleep.call_args_list[0].args == (3,)
+
+
+def body(text: str) -> httpx.Response:
+    """Return a successful answer with the text as body."""
+    return httpx.Response(
+        200,
+        text=text,
+        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
+    )
+
+
+@pytest.mark.parametrize("text", ["[]", '"text"', "not json"])
+@pytest.mark.parametrize(
+    ("before", "second"), [([], decision()), ([fallback_limit()], response())]
+)
+def test_response_that_is_not_an_object_skips_offer(
+    run: Run,
+    capsys: pytest.CaptureFixture[str],
+    text: str,
+    before: list[httpx.Response],
+    second: httpx.Response,
+) -> None:
+    JsonlStore(run.offers, Offer).write([offer("one"), offer("two")])
+    run.post(*before, body(text), second)
+
+    assert run.main() == 1
+
+    assert run.saved_urls() == [offer("two").url]
+    assert "Traceback" not in capsys.readouterr().err

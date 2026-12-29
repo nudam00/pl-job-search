@@ -2,16 +2,18 @@ import json
 import time
 from collections.abc import Callable
 from contextlib import closing, nullcontext
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from playwright import sync_api
 
+from src.application.ports import OfferSourceError
 from src.domain import Offer
 from src.infra.theprotocol import TheProtocolBrowserSource
 from src.infra.theprotocol.state_parser import StateParser
-from tests.integration.justjoin_pages import page
+from tests.integration.justjoin_pages import page, run_collect
 
 SITE = "https://theprotocol.it"
 LISTING = f"{SITE}/praca"
@@ -32,6 +34,8 @@ class FakeChrome:
         self.route_handler: Callable[[object], None] | None = None
         self.events: dict[str, Callable] = {}
         self.closed = False
+        self.redirects: list[str] = []
+        self.content_reads = 0
         self.chromium = SimpleNamespace(launch=self.launch)
 
     def launch(self, **kwargs: object) -> "FakeChrome":
@@ -56,8 +60,17 @@ class FakeChrome:
         return self
 
     def goto(self, url: str, **_kwargs: object) -> None:
-        """Record the visited URL."""
+        """Record the visited URL and report the prepared redirects."""
         self.visited.append(url)
+        for redirect in self.redirects:
+            self.events["request"](
+                SimpleNamespace(
+                    url=redirect,
+                    redirected_from=object(),
+                    frame=SimpleNamespace(parent_frame=None),
+                    is_navigation_request=lambda: True,
+                )
+            )
 
     @property
     def url(self) -> str:
@@ -81,6 +94,7 @@ class FakeChrome:
 
     def content(self) -> str:
         """Return the HTML of the current page."""
+        self.content_reads += 1
         return self.pages[self.visited[-1]]
 
     def close(self) -> None:
@@ -213,17 +227,17 @@ def test_maps_single_values(chrome: FakeChrome) -> None:
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "message"),
     [
-        "http://theprotocol.it/praca",
-        "https://other.example/praca",
-        "https://theprotocol.it:8443/praca",
-        "https://user:pw@theprotocol.it/praca",
-        "https://theprotocol.it/kontakt",
+        ("http://theprotocol.it/praca", "Unexpected theprotocol.it URL"),
+        ("https://other.example/praca", "Unexpected theprotocol.it URL"),
+        ("https://theprotocol.it:8443/praca", "Unexpected theprotocol.it URL"),
+        ("https://user:pw@theprotocol.it/praca", "Unexpected theprotocol.it URL"),
+        ("https://theprotocol.it/kontakt", "Not a The Protocol listing URL"),
     ],
 )
-def test_rejects_other_urls(chrome: FakeChrome, url: str) -> None:
-    with pytest.raises((ValueError, RuntimeError), match="The Protocol"):
+def test_rejects_other_urls(chrome: FakeChrome, url: str, message: str) -> None:
+    with pytest.raises((ValueError, RuntimeError), match=message):
         collect(url)
     assert chrome.visited == []
 
@@ -356,3 +370,51 @@ def test_protocol_keeps_next_state_and_json_ld_separate(state_first: bool) -> No
     assert parser.state == state
     assert parser.documents == [posting]
     assert parser.job_postings() == [posting]
+
+
+def test_chrome_uses_its_sandbox(chrome: FakeChrome) -> None:
+    chrome.pages[LISTING] = listing_page()
+    collect()
+    assert chrome.launch_options["chromium_sandbox"] is True
+
+
+def test_redirect_through_other_site_fails(
+    chrome: FakeChrome, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one_offer(chrome)
+    chrome.redirects = ["https://other.example/"]
+    chrome.missing_state = 1
+    prompt = Mock(return_value="")
+    monkeypatch.setattr("builtins.input", prompt)
+
+    with pytest.raises(OfferSourceError, match="Redirect outside theprotocol"):
+        collect()
+
+    prompt.assert_not_called()
+    assert chrome.content_reads == 0
+
+
+def test_redirect_inside_site_is_followed(chrome: FakeChrome) -> None:
+    one_offer(chrome)
+    chrome.redirects = [f"{SITE}/praca?moved=1"]
+    assert [offer.url for offer in collect()] == [OFFER]
+
+
+@pytest.mark.parametrize(
+    ("page_info", "offers"),
+    [({"number": 1}, []), ({"number": 1, "count": 1}, [{"id": "a"}])],
+)
+def test_changed_site_data_is_reported(
+    chrome: FakeChrome,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    page_info: dict[str, int],
+    offers: list[dict[str, str]],
+) -> None:
+    listing = {"page": page_info, "offers": offers, "offersCount": len(offers)}
+    chrome.pages[LISTING] = next_data({"offersResponse": listing})
+
+    assert run_collect(monkeypatch, tmp_path, LISTING) == 1
+
+    assert "the site may have changed" in capsys.readouterr().err

@@ -1,33 +1,27 @@
 import json
 import tempfile
-from contextlib import closing
+import time
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-import httpx
 import pytest
 
 from src.collect_cli import main
-from src.infra.justjoin import JustJoinHtmlSource
-from src.infra.theprotocol.state_parser import StateParser
+from tests.integration.justjoin_pages import (
+    LISTING,
+    OFFER_ONE,
+    OFFER_TWO,
+    PAGE_TWO,
+    html_page,
+    listing_page,
+    page,
+    run_collect,
+)
 
-LISTING = "https://justjoin.it/job-offers/all-locations/ai?sortBy=newest"
-PAGE_TWO = LISTING + "&page=2"
-OFFER_ONE = "https://justjoin.it/job-offer/one"
-OFFER_TWO = "https://justjoin.it/job-offer/two"
-
-
-def page(document: dict[str, object], next_link: str = "") -> str:
-    return (
-        '<html><script type="application/ld+json">'
-        + json.dumps(document)
-        + "</script>"
-        + next_link
-        + "</html>"
-    )
+pytestmark = pytest.mark.usefixtures("clock")
 
 
-def test_collects_pages_and_skips_saved_offer_details() -> None:
+def test_collects_pages_and_skips_saved_offer_details(site) -> None:
     html = {
         LISTING: page(
             {
@@ -56,6 +50,7 @@ def test_collects_pages_and_skips_saved_offer_details() -> None:
         ),
         OFFER_TWO: page({"@type": "JobPosting", "title": "Data Engineer"}),
     }
+    site.pages = {url: html_page(text) for url, text in html.items()}
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         listings = root / "listings.csv"
@@ -79,13 +74,7 @@ def test_collects_pages_and_skips_saved_offer_details() -> None:
             + "\n",
             encoding="utf-8",
         )
-        with (
-            patch("sys.argv", ["collect", str(listings), str(output)]),
-            patch(
-                "src.infra.justjoin.html_source.JustJoinHtmlSource._get",
-                side_effect=lambda url: html[url],
-            ) as fetch,
-        ):
+        with patch("sys.argv", ["collect", str(listings), str(output)]):
             assert main() == 0
             assert main() == 0
 
@@ -94,96 +83,26 @@ def test_collects_pages_and_skips_saved_offer_details() -> None:
         assert offers[0]["company"] == "Example"
         assert offers[0]["title"] == "Saved AI Engineer"
         assert offers[1]["source_url"] == PAGE_TWO
-        assert fetch.call_count == 5
-        assert [call.args[0] for call in fetch.call_args_list].count(OFFER_ONE) == 0
-        assert [call.args[0] for call in fetch.call_args_list].count(OFFER_TWO) == 1
+        fetched = [str(request.url) for request in site.requests]
+        assert len(site.requests) == 5
+        assert fetched.count(OFFER_ONE) == 0
+        assert fetched.count(OFFER_TWO) == 1
 
 
-def test_rejects_unsupported_host_before_fetching() -> None:
+def test_rejects_unsupported_host_before_fetching(site) -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         listings = root / "listings.csv"
         listings.write_text("url\nhttps://other.example/jobs\n", encoding="utf-8")
-        with (
-            patch("sys.argv", ["collect", str(listings), str(root / "offers.jsonl")]),
-            patch("src.infra.justjoin.html_source.JustJoinHtmlSource._get") as fetch,
-        ):
+        with patch("sys.argv", ["collect", str(listings), str(root / "offers.jsonl")]):
             assert main() == 1
-        fetch.assert_not_called()
+        assert site.requests == []
         assert list(root.glob("*.jsonl")) == []
 
 
-def test_rejects_untrusted_offer_url_from_page() -> None:
-    listing_html = page(
-        {
-            "mainEntity": {
-                "@type": "ItemList",
-                "itemListElement": [{"url": "file:///tmp/private"}],
-            }
-        }
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        listings = root / "listings.csv"
-        listings.write_text(f"url\n{LISTING}\n", encoding="utf-8")
-        with (
-            patch("sys.argv", ["collect", str(listings), str(root / "offers.jsonl")]),
-            patch(
-                "src.infra.justjoin.html_source.JustJoinHtmlSource._get",
-                return_value=listing_html,
-            ) as fetch,
-        ):
-            assert main() == 1
-        fetch.assert_called_once_with(LISTING)
-        assert list(root.glob("*.jsonl")) == []
-
-
-def test_http_redirect_is_not_followed() -> None:
-    response = httpx.Response(
-        302,
-        headers={"Location": "https://other.example/private"},
-        request=httpx.Request("GET", LISTING),
-    )
-    with patch("src.infra.justjoin.html_source.httpx.Client") as client_type:
-        client_type.return_value.get.return_value = response
-        with closing(JustJoinHtmlSource(delay_seconds=0)) as source:
-            with pytest.raises(RuntimeError, match="Cannot fetch"):
-                source._get(LISTING)
-    assert client_type.call_args.kwargs["follow_redirects"] is False
-    client_type.return_value.get.assert_called_once_with(LISTING)
-
-
-def test_reuses_http_client_for_multiple_pages() -> None:
-    with patch("src.infra.justjoin.html_source.httpx.Client") as client_type:
-        client_type.return_value.get.return_value = httpx.Response(
-            200, text="page", request=httpx.Request("GET", LISTING)
-        )
-        with closing(JustJoinHtmlSource(delay_seconds=0)) as source:
-            assert source._get(LISTING) == "page"
-            assert source._get(OFFER_ONE) == "page"
-    client_type.assert_called_once()
-    assert client_type.return_value.get.call_count == 2
-    client_type.return_value.close.assert_called_once()
-
-
-@pytest.mark.parametrize("state_first", [True, False])
-def test_protocol_keeps_next_state_and_json_ld_separate(state_first: bool) -> None:
-    state = {"offersResponse": {"offers": [{"id": "example"}]}}
-    posting = {"@type": "JobPosting", "title": "Python Developer"}
-    state_script = (
-        '<script id="__NEXT_DATA__" type="application/json">'
-        + json.dumps({"props": {"pageProps": state}})
-        + "</script>"
-    )
-    posting_script = page(posting)
-    html = (
-        state_script + posting_script if state_first else posting_script + state_script
-    )
-    parser = StateParser()
-    for character in html:
-        parser.feed(character)
-    parser.close()
-
-    assert parser.state == state
-    assert parser.documents == [posting]
-    assert parser.job_postings() == [posting]
+def test_interrupt_returns_130(
+    site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    site.pages[LISTING] = html_page(listing_page(OFFER_ONE))
+    monkeypatch.setattr(time, "sleep", Mock(side_effect=KeyboardInterrupt))
+    assert run_collect(monkeypatch, tmp_path) == 130

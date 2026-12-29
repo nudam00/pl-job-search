@@ -30,15 +30,12 @@ ignore = ["D203", "D213", "COM812", "CPY001", "E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = [
-  "D101",
-  "D102",
   "S101",
   "S105",
   "FBT001",
   "SIM117",
   "PT012",
   "SLF001",
-  "D100",
   "INP001",
   "ANN",
   "PLR2004",
@@ -47,9 +44,10 @@ ignore = ["D203", "D213", "COM812", "CPY001", "E501"]
   "PLR0917",
   "ARG002",
   "PLR0913",
-  "D103",
   "D107",
 ]
+# Tests are described by their names; helpers, fakes and fixtures have docstrings.
+"tests/**/test_*.py" = ["D100", "D103"]
 
 [tool.ruff.lint.pycodestyle]
 max-doc-length = 120
@@ -82,3 +80,4 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+fail_under = 90

@@ -11,9 +11,8 @@ from playwright import sync_api
 
 from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
-from pl_job_search.infra.theprotocol import TheProtocolBrowserSource
-from pl_job_search.infra.theprotocol.state_parser import StateParser
-from tests.integration.justjoin_pages import page, run_collect
+from pl_job_search.infra.theprotocol import TheProtocolSource
+from tests.integration.justjoin_pages import run_collect
 
 SITE = "https://theprotocol.it"
 LISTING = f"{SITE}/praca"
@@ -136,7 +135,7 @@ def offer_page(document: object) -> str:
 
 def collect(url: str = LISTING, known_urls: set[str] | None = None) -> list[Offer]:
     """Collect the unknown offers of a The Protocol listing."""
-    with closing(TheProtocolBrowserSource()) as source:
+    with closing(TheProtocolSource()) as source:
         return list(source.collect(url, known_urls or set()))
 
 
@@ -340,36 +339,13 @@ def test_keeps_delay_between_pages(chrome: FakeChrome, clock) -> None:
 
 def test_close_closes_browser(chrome: FakeChrome) -> None:
     chrome.pages[LISTING] = listing_page()
-    source = TheProtocolBrowserSource()
+    source = TheProtocolSource()
     list(source.collect(LISTING, set()))
     assert not chrome.closed
 
     source.close()
 
     assert chrome.closed
-
-
-@pytest.mark.parametrize("state_first", [True, False])
-def test_protocol_keeps_next_state_and_json_ld_separate(state_first: bool) -> None:
-    state = {"offersResponse": {"offers": [{"id": "example"}]}}
-    posting = {"@type": "JobPosting", "title": "Python Developer"}
-    state_script = (
-        '<script id="__NEXT_DATA__" type="application/json">'
-        + json.dumps({"props": {"pageProps": state}})
-        + "</script>"
-    )
-    posting_script = page(posting)
-    html = (
-        state_script + posting_script if state_first else posting_script + state_script
-    )
-    parser = StateParser()
-    for character in html:
-        parser.feed(character)
-    parser.close()
-
-    assert parser.state == state
-    assert parser.documents == [posting]
-    assert parser.job_postings() == [posting]
 
 
 def test_chrome_uses_its_sandbox(chrome: FakeChrome) -> None:

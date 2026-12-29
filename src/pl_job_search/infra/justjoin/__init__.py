@@ -1,7 +1,7 @@
-"""Just Join IT HTML source module."""
+"""Just Join IT source package."""
 
-from .html_source import JustJoinHtmlSource
+from .source import JustJoinSource
 
 __all__ = [
-    "JustJoinHtmlSource",
+    "JustJoinSource",
 ]

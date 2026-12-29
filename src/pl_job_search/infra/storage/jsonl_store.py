@@ -14,29 +14,11 @@ class JsonlStore(Generic[T]):
     """Read and write JSONL files for records of type T."""
 
     def __init__(self, path: Path, record_type: type[T]) -> None:
-        """Initialize the JsonlStore with a file path and record type.
-
-        Args:
-            path (Path): The path to the JSONL file.
-            record_type (type[T]): The type of records to read and write.
-
-        """
         self.path = path
         self.record_type = record_type
 
     def read(self, *, missing_ok: bool = False) -> list[T]:
-        """Read records from the JSONL file.
-
-        Args:
-            missing_ok (bool): If True, return an empty list if the file does not exist.
-
-        Returns:
-            list[T]: A list of records of type T.
-
-        Raises:
-            ValueError: If the file is not UTF-8 or a line is not a valid record.
-
-        """
+        """Read all records; `ValueError` names the file and the broken line."""
         if missing_ok and not self.path.exists():
             return []
         try:
@@ -78,15 +60,7 @@ class JsonlStore(Generic[T]):
         return record
 
     def write(self, records: list[T]) -> None:
-        """Write records to the JSONL file.
-
-        Args:
-            records (list[T]): A list of records of type T to write to the file.
-
-        Raises:
-            TypeError: If any record is not an instance of the specified record type.
-
-        """
+        """Replace the file atomically with the records."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path = None
         try:
@@ -110,15 +84,7 @@ class JsonlStore(Generic[T]):
                 temporary_path.unlink(missing_ok=True)
 
     def append(self, record: T) -> None:
-        """Durably append one record to the JSONL file.
-
-        Args:
-            record (T): The record to append.
-
-        Raises:
-            TypeError: If the record is not a dataclass instance.
-
-        """
+        """Durably append one record to the file."""
         if isinstance(record, type) or not is_dataclass(record):
             msg = "JSONL records must be dataclass instances"
             raise TypeError(msg)

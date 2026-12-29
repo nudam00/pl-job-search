@@ -7,35 +7,26 @@ import structlog
 
 from .application import collect_offers
 from .domain import Offer
-from .infra.justjoin import JustJoinHtmlSource
-from .infra.nofluff import NoFluffHtmlSource
-from .infra.storage import CsvStore, JsonlStore
-from .infra.theprotocol import TheProtocolBrowserSource
+from .infra.justjoin import JustJoinSource
+from .infra.nofluff import NoFluffSource
+from .infra.storage import JsonlStore, read_listings
+from .infra.theprotocol import TheProtocolSource
 
 log = structlog.get_logger(__name__)
 
 
 def collect(listings: Path, output: Path) -> int:
-    """Collect new job offers into a persistent JSON Lines file.
-
-    Args:
-        listings (Path): A CSV file with a 'url' column of listing pages.
-        output (Path): The JSONL file that new offers are appended to.
-
-    Returns:
-        int: 0 on success, 1 on failure, 130 if the run was interrupted.
-
-    """
+    """Append new offers to the JSONL file; return 0 on success, 1 on failure, 130 if interrupted."""
     try:
-        urls = CsvStore.read_listings(listings)
+        urls = read_listings(listings)
         store = JsonlStore(output, Offer)
         existing = store.read(missing_ok=True)
         with ExitStack() as resources:
-            just_join_source = JustJoinHtmlSource()
+            just_join_source = JustJoinSource()
             resources.callback(just_join_source.close)
-            nofluff_source = NoFluffHtmlSource()
+            nofluff_source = NoFluffSource()
             resources.callback(nofluff_source.close)
-            protocol_source = TheProtocolBrowserSource()
+            protocol_source = TheProtocolSource()
             resources.callback(protocol_source.close)
             offers = collect_offers(
                 urls,

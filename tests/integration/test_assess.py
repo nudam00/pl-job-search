@@ -9,10 +9,9 @@ from unittest.mock import Mock, patch
 import pytest
 from pypdf.errors import PdfReadError
 
-from pl_job_search.assess_command import _read_exclusions
 from pl_job_search.cli import main
-from pl_job_search.domain import Assessment, Offer
-from pl_job_search.infra.storage import JsonlStore
+from pl_job_search.domain import Assessment, Exclusions, Offer
+from pl_job_search.infra.storage import JsonlStore, read_exclusions
 from tests.integration.assess_fakes import (
     Pdf,
     Run,
@@ -174,11 +173,15 @@ def test_exclusions_lists_may_be_empty(tmp_path: Path) -> None:
         '{"exclude_title_keywords": [], "exclude_offer_urls": [], "exclude_company_keywords": []}',
         encoding="utf-8",
     )
-    assert _read_exclusions(path) == {
-        "exclude_title_keywords": [],
-        "exclude_offer_urls": [],
-        "exclude_company_keywords": [],
-    }
+    assert read_exclusions(path) == Exclusions()
+
+
+@pytest.mark.parametrize("contents", ["{", "[]"])
+def test_exclusions_error_names_the_file(tmp_path: Path, contents: str) -> None:
+    path = tmp_path / "exclusions.json"
+    path.write_text(contents, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"exclusions\.json: "):
+        read_exclusions(path)
 
 
 @pytest.mark.parametrize(

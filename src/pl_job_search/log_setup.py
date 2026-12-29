@@ -9,7 +9,7 @@ from structlog.typing import EventDict, WrappedLogger
 def _escape_control_characters(
     _logger: WrappedLogger, _method_name: str, event_dict: EventDict
 ) -> EventDict:
-    """Escape unprintable characters, which could change what the terminal shows."""
+    # Unprintable characters could change what the terminal shows.
     for key, value in event_dict.items():
         if isinstance(value, str):
             event_dict[key] = "".join(

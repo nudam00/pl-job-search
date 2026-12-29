@@ -122,8 +122,8 @@ Without `just`, run `uv run --frozen pre-commit run --all-files` and `uv run --f
 Test coverage must stay at 90% or more. To run one test, use `uv run pytest --no-cov <path>`.
 Report vulnerabilities as described in the [security policy](SECURITY.md).
 
-The code is in `src/pl_job_search/`, with `domain/` records, `application/` workflows and ports, and `infra/` adapters.
-To add another job site, implement `OfferSource` and register its hostname in `src/pl_job_search/collect_command.py`.
+The code is in `src/pl_job_search/`, with `domain/` types and rules, `application/` workflows and ports, and `infra/` adapters.
+To add another job site, implement `OfferSource` in a new `infra/` package and register its hostname in `src/pl_job_search/collect_command.py`.
 Run `just --list` to see the other available commands and their defaults.
 
 Licensed under the [MIT License](LICENSE).

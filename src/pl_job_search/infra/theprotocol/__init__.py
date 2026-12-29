@@ -1,7 +1,7 @@
-"""The Protocol HTML source module."""
+"""The Protocol source package."""
 
-from .browser_source import TheProtocolBrowserSource
+from .source import TheProtocolSource
 
 __all__ = [
-    "TheProtocolBrowserSource",
+    "TheProtocolSource",
 ]

@@ -1,5 +1,7 @@
 """Shared criteria and version for offer match assessments."""
 
+from dataclasses import dataclass
+
 RUBRIC_VERSION = "6"
 SCORING_INSTRUCTIONS = (
     "Rate the candidate's fit for this offer using only evidence in the CV. "
@@ -13,29 +15,6 @@ SCORING_INSTRUCTIONS = (
     "Do not let a missing technology automatically override strong evidence for the main work. "
     "Reserve low scores for substantial gaps in core responsibilities or role level."
 )
-
-
-def scoring_instructions(max_required_years: int | None) -> str:
-    """Add instructions for strict filtering by required experience years.
-
-    Args:
-        max_required_years (int | None): The maximum number of years of experience that should be considered a fit.
-
-    Returns:
-        str: The scoring instructions, potentially augmented with experience-based filtering guidance.
-
-    """
-    if max_required_years is None:
-        return SCORING_INSTRUCTIONS
-    return (
-        SCORING_INSTRUCTIONS
-        + f" If the offer clearly requires more than {max_required_years} years, score 0."
-        + f" A stated minimum of {max_required_years}+ years is eligible; it does not require more than {max_required_years}."
-        + f" Requirements of {max_required_years} years or less remain eligible,"
-        + " even if the CV shows slightly fewer years."
-        + " Treat years marked preferred as a soft criterion and weigh the technical match."
-        + " If no clear minimum is stated, assess normally."
-    )
 
 
 LEVELS = [
@@ -60,3 +39,29 @@ LEVELS = [
         "description": "Direct evidence for nearly all core requirements and the role level.",
     },
 ]
+MAX_SCORE = len(LEVELS) - 1
+
+
+@dataclass(frozen=True)
+class Rubric:
+    """Scoring criteria with the limit on required years of experience."""
+
+    max_required_years: int
+
+    @property
+    def instructions(self) -> str:
+        """The scoring instructions with the experience limit."""
+        return (
+            SCORING_INSTRUCTIONS
+            + f" If the offer clearly requires more than {self.max_required_years} years, score 0."
+            + f" A stated minimum of {self.max_required_years}+ years is eligible; it does not require more than {self.max_required_years}."
+            + f" Requirements of {self.max_required_years} years or less remain eligible,"
+            + " even if the CV shows slightly fewer years."
+            + " Treat years marked preferred as a soft criterion and weigh the technical match."
+            + " If no clear minimum is stated, assess normally."
+        )
+
+    @property
+    def version(self) -> str:
+        """Assessments are reused only for the same version."""
+        return f"{RUBRIC_VERSION}:max-required-years={self.max_required_years}"

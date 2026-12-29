@@ -4,9 +4,9 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from .application import LEVELS
 from .assess_command import AssessOptions, assess
 from .collect_command import collect
+from .domain import MAX_SCORE
 from .log_setup import configure_logging
 
 
@@ -16,9 +16,8 @@ def _threshold(value: str) -> float:
     except ValueError as exc:
         msg = f"invalid float value: {value!r}"
         raise argparse.ArgumentTypeError(msg) from exc
-    max_score = len(LEVELS) - 1
-    if not 0 <= threshold <= max_score:
-        msg = f"must be between 0 and {max_score}"
+    if not 0 <= threshold <= MAX_SCORE:
+        msg = f"must be between 0 and {MAX_SCORE}"
         raise argparse.ArgumentTypeError(msg)
     return threshold
 
@@ -76,18 +75,7 @@ def _parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the `collect` or the `assess` command.
-
-    Args:
-        argv (Sequence[str] | None): The arguments, or None to read them from the command line.
-
-    Returns:
-        int: The exit code of the command.
-
-    Raises:
-        SystemExit: With code 2 for wrong arguments, with code 0 after showing help.
-
-    """
+    """Run a command and return its exit code; wrong arguments exit with code 2."""
     configure_logging()
     args = _parse_arguments(argv)
     if args.command == "collect":

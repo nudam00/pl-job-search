@@ -2,7 +2,7 @@
 
 from urllib.parse import SplitResult, urlsplit
 
-from src.application.ports import OfferSourceError
+from pl_job_search.application.ports import OfferSourceError
 
 
 def check_site_url(url: str, host: str) -> SplitResult:

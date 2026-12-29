@@ -5,9 +5,9 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from src.assess_cli import main
-from src.domain import Assessment, Offer
-from src.infra.storage import JsonlStore
+from pl_job_search.cli import main
+from pl_job_search.domain import Assessment, Offer
+from pl_job_search.infra.storage import JsonlStore
 from tests.integration.assess_fakes import (
     Pdf,
     Run,
@@ -106,27 +106,24 @@ def test_unretryable_decisions_limit_uses_responses_for_remaining_offers() -> No
         JsonlStore(offers, Offer).write([offer("one"), offer("two")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
+        args = [
+            "assess",
+            str(offers),
+            str(cv),
+            str(history),
+            str(root / "shortlist.csv"),
+            "--max-required-years",
+            "5",
+        ]
         with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                    "--max-required-years",
-                    "5",
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
+            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch(
                 "httpx.post",
                 side_effect=[limit, response(), response()],
             ) as http,
         ):
-            assert main() == 0
+            assert main(args) == 0
         assert len(JsonlStore(history, Assessment).read()) == 2
         assert [call.args[0].rsplit("/", 1)[-1] for call in http.call_args_list] == [
             "decisions",
@@ -150,22 +147,19 @@ def test_quota_error_keeps_history_for_next_run() -> None:
         JsonlStore(offers, Offer).write([offer("one"), offer("two")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
+        args = [
+            "assess",
+            str(offers),
+            str(cv),
+            str(history),
+            str(root / "shortlist.csv"),
+        ]
         with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
+            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch("httpx.post", return_value=quota) as http,
         ):
-            assert main() == 1
+            assert main(args) == 1
         http.assert_called_once()
         assert not history.exists()
 
@@ -185,18 +179,15 @@ def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
         JsonlStore(offers, Offer).write([offer("one")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
+        args = [
+            "assess",
+            str(offers),
+            str(cv),
+            str(history),
+            str(root / "shortlist.csv"),
+        ]
         with (
-            patch(
-                "sys.argv",
-                [
-                    "assess",
-                    str(offers),
-                    str(cv),
-                    str(history),
-                    str(root / "shortlist.csv"),
-                ],
-            ),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
+            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch(
                 "httpx.post",
@@ -205,7 +196,7 @@ def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
             patch("time.sleep") as sleep,
             patch("random.uniform", return_value=0),
         ):
-            assert main() == 0
+            assert main(args) == 0
         assert len(JsonlStore(history, Assessment).read()) == 1
         assert http.call_count == 2
         assert sleep.call_args_list[0].args == (3,)

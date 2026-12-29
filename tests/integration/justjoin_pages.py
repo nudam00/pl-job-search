@@ -4,9 +4,8 @@ import json
 from pathlib import Path
 
 import httpx
-import pytest
 
-from src.collect_cli import main
+from pl_job_search.cli import main
 
 LISTING = "https://justjoin.it/job-offers/all-locations/ai?sortBy=newest"
 PAGE_TWO = LISTING + "&page=2"
@@ -43,12 +42,8 @@ def next_link(href: str) -> str:
     return f'<a aria-label="Next" href="{href}">Next</a>'
 
 
-def run_collect(
-    monkeypatch: pytest.MonkeyPatch, root: Path, listing: str = LISTING
-) -> int:
+def run_collect(root: Path, listing: str = LISTING) -> int:
     """Run the `collect` command on one listing."""
     listings = root / "listings.csv"
     listings.write_text(f"url\n{listing}\n", encoding="utf-8")
-    argv = ["collect", str(listings), str(root / "offers.jsonl")]
-    monkeypatch.setattr("sys.argv", argv)
-    return main()
+    return main(["collect", str(listings), str(root / "offers.jsonl")])

@@ -34,7 +34,7 @@ Copy [the example listings file](examples/listings.csv) to `data/listings.csv`, 
 ```bash
 mkdir -p data
 cp examples/listings.csv data/listings.csv
-uv run python -m src.collect_cli data/listings.csv data/offers.jsonl
+uv run pl-job-search collect data/listings.csv data/offers.jsonl
 ```
 
 The collector supports Just Join IT (`https://justjoin.it/job-offers/...`), No Fluff Jobs (`https://nofluffjobs.com/pl/...`), and The Protocol (`https://theprotocol.it/filtry/...` or `https://theprotocol.it/praca`) listing URLs.
@@ -53,7 +53,7 @@ cp -n examples/exclusions.json data/exclusions.json
 Put a text-based PDF CV at `data/cv.pdf`, set `OPENAI_API_KEY` in your environment, and assess the snapshot:
 
 ```bash
-uv run python -m src.assess_cli data/offers.jsonl data/cv.pdf data/assessments.jsonl data/shortlist.csv --threshold 2.0 --exclusions data/exclusions.json --max-required-years 5
+uv run pl-job-search assess data/offers.jsonl data/cv.pdf data/assessments.jsonl data/shortlist.csv --threshold 2.0 --exclusions data/exclusions.json --max-required-years 5
 ```
 
 If you have [`just`](https://github.com/casey/just), you can use the shorter commands:
@@ -122,8 +122,8 @@ Without `just`, run `uv run --frozen pre-commit run --all-files` and `uv run --f
 Test coverage must stay at 90% or more. To run one test, use `uv run pytest --no-cov <path>`.
 Report vulnerabilities as described in the [security policy](SECURITY.md).
 
-The code has `domain/` records, `application/` workflows and ports, and `infra/` adapters.
-To add another job site, implement `OfferSource` and register its hostname in `src/collect_cli.py`.
+The code is in `src/pl_job_search/`, with `domain/` records, `application/` workflows and ports, and `infra/` adapters.
+To add another job site, implement `OfferSource` and register its hostname in `src/pl_job_search/collect_command.py`.
 Run `just --list` to see the other available commands and their defaults.
 
 Licensed under the [MIT License](LICENSE).

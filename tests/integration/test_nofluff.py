@@ -7,9 +7,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from src.application.ports import OfferSourceError
-from src.domain import Offer
-from src.infra.nofluff import NoFluffHtmlSource
+from pl_job_search.application.ports import OfferSourceError
+from pl_job_search.domain import Offer
+from pl_job_search.infra.nofluff import NoFluffHtmlSource
 from tests.integration.justjoin_pages import run_collect
 
 pytestmark = pytest.mark.usefixtures("clock")
@@ -281,7 +281,6 @@ def test_rejects_foreign_port_and_credentials(site, origin: str) -> None:
 )
 def test_changed_site_data_is_reported(
     site,
-    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     listing: httpx.Response,
@@ -291,6 +290,6 @@ def test_changed_site_data_is_reported(
     if offer is not None:
         site.pages[OFFER] = offer
 
-    assert run_collect(monkeypatch, tmp_path, LISTING) == 1
+    assert run_collect(tmp_path, LISTING) == 1
 
     assert "the site may have changed" in capsys.readouterr().err

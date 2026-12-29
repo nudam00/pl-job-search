@@ -4,7 +4,7 @@ import json
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from src.application.ports import OfferSourceError
+from pl_job_search.application.ports import OfferSourceError
 
 
 @contextmanager

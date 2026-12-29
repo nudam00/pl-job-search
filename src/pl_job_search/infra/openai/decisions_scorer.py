@@ -8,9 +8,9 @@ from typing import Any
 
 import structlog
 
-from src.application.ports import ScorerUnavailableError
-from src.application.rubric import LEVELS, scoring_instructions
-from src.domain import Offer
+from pl_job_search.application.ports import ScorerUnavailableError
+from pl_job_search.application.rubric import LEVELS, scoring_instructions
+from pl_job_search.domain import Offer
 
 from .http_client import REQUEST_TIMEOUT_SECONDS, OpenAIHttpClient, OpenAIHttpError
 

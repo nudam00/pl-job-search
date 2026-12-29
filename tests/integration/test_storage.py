@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from src.collect_cli import main
-from src.domain import Assessment, Offer
-from src.infra.storage import CsvStore, JsonlStore
+from pl_job_search.cli import main
+from pl_job_search.domain import Assessment, Offer
+from pl_job_search.infra.storage import CsvStore, JsonlStore
 from tests.integration.assess_fakes import offer
 
 
@@ -51,7 +51,6 @@ def test_missing_file_is_empty_when_allowed(tmp_path: Path) -> None:
 )
 def test_invalid_listings_csv_fails(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     contents: str,
     message: str,
@@ -59,9 +58,8 @@ def test_invalid_listings_csv_fails(
     listings = tmp_path / "listings.csv"
     listings.write_text(contents, encoding="utf-8")
     output = tmp_path / "offers.jsonl"
-    monkeypatch.setattr("sys.argv", ["collect", str(listings), str(output)])
 
-    assert main() == 1
+    assert main(["collect", str(listings), str(output)]) == 1
 
     assert message in capsys.readouterr().err
     assert not output.exists()

@@ -3,7 +3,7 @@
 import csv
 from pathlib import Path
 
-from src.domain import Assessment
+from pl_job_search.domain import Assessment
 
 SHORTLIST_COLUMNS = (
     "url",

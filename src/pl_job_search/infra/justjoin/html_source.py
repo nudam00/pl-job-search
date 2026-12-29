@@ -7,8 +7,8 @@ from urllib.parse import urljoin
 
 import httpx
 
-from src.domain import Offer
-from src.infra.web import check_site_url, reading_site_data
+from pl_job_search.domain import Offer
+from pl_job_search.infra.web import check_site_url, reading_site_data
 
 from .json_ld_parser import JsonLdParser
 

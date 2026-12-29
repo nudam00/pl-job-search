@@ -9,9 +9,10 @@ from unittest.mock import Mock, patch
 import pytest
 from pypdf.errors import PdfReadError
 
-from src.assess_cli import _read_exclusions, main
-from src.domain import Assessment, Offer
-from src.infra.storage import JsonlStore
+from pl_job_search.assess_command import _read_exclusions
+from pl_job_search.cli import main
+from pl_job_search.domain import Assessment, Offer
+from pl_job_search.infra.storage import JsonlStore
 from tests.integration.assess_fakes import (
     Pdf,
     Run,
@@ -96,7 +97,7 @@ def test_exclusion_keeps_older_history_of_missing_offers(
 def test_cv_without_text_fails(run: Run) -> None:
     blank = Mock(pages=[Mock(extract_text=Mock(return_value=" "))])
     run.monkeypatch.setattr(
-        "src.infra.cv.pdf_reader.PdfReader", Mock(return_value=blank)
+        "pl_job_search.infra.cv.pdf_reader.PdfReader", Mock(return_value=blank)
     )
     http = run.post()
     assert run.main() == 1
@@ -105,7 +106,8 @@ def test_cv_without_text_fails(run: Run) -> None:
 
 def test_broken_pdf_fails(run: Run) -> None:
     run.monkeypatch.setattr(
-        "src.infra.cv.pdf_reader.PdfReader", Mock(side_effect=PdfReadError("broken"))
+        "pl_job_search.infra.cv.pdf_reader.PdfReader",
+        Mock(side_effect=PdfReadError("broken")),
     )
     http = run.post()
     assert run.main() == 1
@@ -150,18 +152,15 @@ def test_exclusions_skip_scoring_and_shortlist() -> None:
 
         excluded_args = [*args, "--exclusions", str(exclusions)]
         with (
-            patch("sys.argv", args),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
+            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch("httpx.post", return_value=decision()) as http,
         ):
-            with patch("sys.argv", excluded_args):
-                assert main() == 0
+            assert main(excluded_args) == 0
             assert http.call_count == 1
-            assert main() == 0
+            assert main(args) == 0
             assert http.call_count == 5
-            with patch("sys.argv", excluded_args):
-                assert main() == 0
+            assert main(excluded_args) == 0
             assert http.call_count == 5
 
         assert len(JsonlStore(history, Assessment).read()) == 5
@@ -198,19 +197,16 @@ def test_invalid_exclusions_do_not_assess(contents: str) -> None:
         root = Path(directory)
         exclusions = root / "exclusions.json"
         exclusions.write_text(contents, encoding="utf-8")
-        with patch(
-            "sys.argv",
-            [
-                "assess",
-                str(root / "offers.jsonl"),
-                str(root / "cv.pdf"),
-                str(root / "assessments.jsonl"),
-                str(root / "shortlist.csv"),
-                "--exclusions",
-                str(exclusions),
-            ],
-        ):
-            assert main() == 1
+        args = [
+            "assess",
+            str(root / "offers.jsonl"),
+            str(root / "cv.pdf"),
+            str(root / "assessments.jsonl"),
+            str(root / "shortlist.csv"),
+            "--exclusions",
+            str(exclusions),
+        ]
+        assert main(args) == 1
         assert not (root / "assessments.jsonl").exists()
 
 
@@ -236,29 +232,29 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
             return decision(3.2 if "one work" in payload["input"] else 1.2)
 
         with (
-            patch("sys.argv", args),
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()) as pdf,
+            patch(
+                "pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()
+            ) as pdf,
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch("httpx.post", side_effect=post) as http,
         ):
-            assert main() == 0
-            assert main() == 0
+            assert main(args) == 0
+            assert main(args) == 0
             assert http.call_count == 2
             assert pdf.call_count == 2
 
-            with patch("sys.argv", [*args, "--threshold", "1"]):
-                assert main() == 0
+            assert main([*args, "--threshold", "1"]) == 0
             with shortlist.open(newline="", encoding="utf-8") as file:
                 assert len(list(csv.DictReader(file))) == 2
 
             cv.write_bytes(b"changed CV")
             with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
-                assert main() == 0
+                assert main(args) == 0
             assert http.call_count == 2
             JsonlStore(offers, Offer).write(
                 [offer("one"), offer("two"), offer("three")]
             )
-            assert main() == 0
+            assert main(args) == 0
 
         records = JsonlStore(history, Assessment).read()
         assert len(records) == 3
@@ -294,7 +290,7 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
             return decision()
 
         with (
-            patch("src.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
+            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
             patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
             patch("httpx.post", side_effect=post),
         ):
@@ -304,8 +300,7 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
                     if years is None
                     else [*args, "--max-required-years", str(years)]
                 )
-                with patch("sys.argv", cli_args):
-                    assert main() == 0
+                assert main(cli_args) == 0
 
         assert len(instructions) == 2
         assert "more than 5 years" in instructions[0]

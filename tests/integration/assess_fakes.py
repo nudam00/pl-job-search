@@ -7,9 +7,9 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from src.assess_cli import main
-from src.domain import Assessment, Offer
-from src.infra.storage import JsonlStore
+from pl_job_search.cli import main
+from pl_job_search.domain import Assessment, Offer
+from pl_job_search.infra.storage import JsonlStore
 
 
 def offer(name: str) -> Offer:
@@ -102,13 +102,14 @@ class Run:
         self.monkeypatch = monkeypatch
         JsonlStore(self.offers, Offer).write([offer("one")])
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setattr("src.infra.cv.pdf_reader.PdfReader", lambda _path: Pdf())
+        monkeypatch.setattr(
+            "pl_job_search.infra.cv.pdf_reader.PdfReader", lambda _path: Pdf()
+        )
 
     def main(self, *options: str) -> int:
         """Run the `assess` command on the run's files."""
         paths = [self.offers, self.cv, self.history, self.shortlist]
-        self.monkeypatch.setattr("sys.argv", ["assess", *map(str, paths), *options])
-        return main()
+        return main(["assess", *map(str, paths), *options])
 
     def post(self, *answers: httpx.Response | Exception) -> Mock:
         """Replace `httpx.post` with a mock that gives the answers in turn."""

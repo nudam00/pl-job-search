@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from urllib.parse import urlparse
 
-from src.domain import Offer
+from pl_job_search.domain import Offer
 
 from .ports import OfferSource
 

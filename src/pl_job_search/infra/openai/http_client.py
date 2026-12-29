@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from src.application.ports import InvalidScoreError
+from pl_job_search.application.ports import InvalidScoreError
 
 REQUEST_TIMEOUT_SECONDS = 120
 

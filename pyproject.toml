@@ -16,8 +16,14 @@ dependencies = [
 [dependency-groups]
 dev = ["pre-commit>=4.6.2", "pytest>=9.1.1", "pytest-cov>=7.1.0"]
 
+[project.scripts]
+pl-job-search = "pl_job_search.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.15"]
+build-backend = "uv_build"
+
 [tool.uv]
-package = false
 exclude-newer = "7 days"
 default-groups = ["dev"]
 
@@ -71,8 +77,8 @@ strict-generic-narrowing = true
 
 [tool.pytest]
 testpaths = ["tests"]
-pythonpath = ["."]
-addopts = ["--cov=src", "--import-mode=importlib"]
+pythonpath = ["src"]
+addopts = ["--cov=pl_job_search", "--import-mode=importlib"]
 
 [tool.coverage.run]
 branch = true

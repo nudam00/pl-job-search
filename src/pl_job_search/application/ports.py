@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from typing import Protocol, runtime_checkable
 
-from src.domain import Offer
+from pl_job_search.domain import Offer
 
 
 class ScorerUnavailableError(RuntimeError):

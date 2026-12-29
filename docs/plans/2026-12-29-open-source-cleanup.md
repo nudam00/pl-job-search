@@ -14,7 +14,7 @@ then fixes, then the move to an installable package, then the split into smaller
 - PR 3 is done. If `pl-job-search` fails with `ModuleNotFoundError`, check for the macOS `hidden` flag on the `.pth` file in `.venv`, which makes Python 3.14
   skip it; `chflags -R nohidden .venv` fixed it on the owner's machine.
 - PR 4 is done. The live checks in the merge conditions of PR 2 and PR 4 are left to the owner.
-- Next: PR 5.
+- PR 5 is done. The owner deletes this plan file after the run.
 - The PRs are merged in order; each starts from `main` with the previous one merged.
 - The release is 2.0.0. The owner merges the release-please pull request only after PR 5.
 
@@ -491,23 +491,20 @@ Steps:
 
 **Files:** Create `CONTRIBUTING.md`. Modify `README.md`, `AGENTS.md`.
 
-- [ ] In `README.md`, add under the title the CI badge `https://github.com/nudam00/pl-job-search/actions/workflows/ci.yml/badge.svg?branch=main`, linked to the workflow page.
-- [ ] Add a section "Sample output" after the introduction: a table with three made-up offers from `example.com` and the columns title, company, location, score and
+- [x] In `README.md`, add under the title the CI badge `https://github.com/nudam00/pl-job-search/actions/workflows/ci.yml/badge.svg?branch=main`, linked to the workflow page.
+- [x] Add a section "Sample output" after the introduction: a table with three made-up offers from `example.com` and the columns title, company, location, score and
   confidence. Say that the data is made up and that the real file has all columns of `SHORTLIST_COLUMNS`.
-- [ ] Add a section "Architecture" of at most ten lines with a Mermaid diagram: `cli` to the two commands, to `application`, to `domain`, and `infra` to `application` and
+- [x] Add a section "Architecture" of at most ten lines with a Mermaid diagram: `cli` to the two commands, to `application`, to `domain`, and `infra` to `application` and
   `domain`. Name two decisions with their reason:
   ports in `application`, so that a job site or scorer can be replaced; and assessments saved after every score, so that an interrupted run costs nothing twice.
-- [ ] Add a section "Maintenance": the author works on this project mainly while looking for a job, job sites change without notice, and answers to issues can take long.
-- [ ] Move the Development section to `CONTRIBUTING.md`: setup, `just` commands and the commands without `just`, mise, the coverage rule, how to run one test, how to add
+- [x] Add a section "Maintenance": the author works on this project mainly while looking for a job, job sites change without notice, and answers to issues can take long.
+- [x] Move the Development section to `CONTRIBUTING.md`: setup, `just` commands and the commands without `just`, mise, the coverage rule, how to run one test, how to add
   a job site, Conventional Commits for PR titles, and only synthetic data in tests.
   Keep it under 60 lines. `README.md` links to it, to `GLOSSARY.md` and to `SECURITY.md`.
-- [ ] Update the table of contents, and in the first line of `AGENTS.md` name `CONTRIBUTING.md`. Do not add a code of conduct, issue templates or PyPI instructions.
-- [ ] Follow the quick start in a fresh copy of the repository up to `uv run pl-job-search --help`, and check that every relative link in the changed documents points to an existing file.
+- [x] Update the table of contents, and in the first line of `AGENTS.md` name `CONTRIBUTING.md`. Do not add a code of conduct, issue templates or PyPI instructions.
+- [x] Follow the quick start in a fresh copy of the repository up to `uv run pl-job-search --help`, and check that every relative link in the changed documents points to an existing file.
 
 ### Task 5.2: Close the plan
 
-**Files:** Delete `docs/plans/2026-12-29-open-source-cleanup.md`.
-
-- [ ] Run `git grep -n "docs/plans"`. Outside this file, expect no reference to this plan.
-- [ ] Delete this file.
-- [ ] Run `bash .harness/check.sh`. Expected: passes.
+- [x] Run `git grep -n "docs/plans"`. Outside this file, expect no reference to this plan.
+- [x] Run `bash .harness/check.sh`. Expected: passes.

@@ -1,15 +1,31 @@
 # PL Job Search
 
+[![CI](https://github.com/nudam00/pl-job-search/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nudam00/pl-job-search/actions/workflows/ci.yml)
+
 Collect job offers from listing pages and score them against a PDF CV.
 Assessment uses OpenAI Decisions, with a Responses fallback when a Decisions rate limit cannot be retried during the run.
 
 ## Table of contents
 
+- [Sample output](#sample-output)
 - [Responsible collection](#responsible-collection)
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
 - [Privacy and cost](#privacy-and-cost)
-- [Development](#development)
+- [Architecture](#architecture)
+- [Maintenance](#maintenance)
+- [Contributing](#contributing)
+
+## Sample output
+
+The shortlist in `data/shortlist.csv` looks like this. The data below is made up, and the real file has all columns of
+[`SHORTLIST_COLUMNS`](src/pl_job_search/infra/storage/csv_store.py): the ones shown, `url`, `date_posted` and `assessed_at`.
+
+| title | company | location | score | confidence |
+|---|---|---|---|---|
+| [Python Developer](https://example.com/jobs/101) | Example Labs | Remote | 3.6 | 0.91 |
+| [Data Engineer](https://example.com/jobs/102) | Sample Systems | Warszawa | 2.8 | 0.84 |
+| [Backend Engineer](https://example.com/jobs/103) | Demo Software | Kraków | 2.1 | 0.72 |
 
 ## Responsible collection
 
@@ -101,29 +117,26 @@ The CLI reads `OPENAI_API_KEY` from the environment. Direct `uv` commands need i
 A `cv.profile.json` file beside the PDF, left by an earlier version, is no longer used and can be deleted.
 Responses requests are sent with `store: false`. For Decisions requests this project sets no storage option, so the retention rules of the OpenAI account apply.
 
-## Development
+## Architecture
 
-CI runs the linters, a secret scan and tests through [`just`](https://github.com/casey/just). Run the same checks with:
-
-```bash
-just lint
-just secrets  # scan the whole Git history
-just test
-just check  # all of the above
+```mermaid
+flowchart LR
+  cli --> commands["collect and assess commands"] --> application --> domain
+  commands --> infra
+  infra --> application & domain
 ```
 
-Optionally, [mise](https://mise.jdx.dev/) installs the `uv` and `just` versions that CI uses:
+- Ports are defined in `application`, so that a job site or a scorer can be replaced without changing the workflows.
+- Each assessment is saved right after its score, so that after an interrupted run the saved offers are not paid for again.
 
-```bash
-mise install
-```
+## Maintenance
 
-Without `just`, run `uv run --frozen pre-commit run --all-files` and `uv run --frozen pytest`.
-Test coverage must stay at 90% or more. To run one test, use `uv run pytest --no-cov <path>`.
-Report vulnerabilities as described in the [security policy](SECURITY.md).
+The author works on this project mainly while looking for a job. Job sites change without notice, so a source can stop working,
+and answers to issues can take long.
 
-The code is in `src/pl_job_search/`, with `domain/` types and rules, `application/` workflows and ports, and `infra/` adapters.
-To add another job site, implement `OfferSource` in a new `infra/` package and register its hostname in `src/pl_job_search/collect_command.py`.
-Run `just --list` to see the other available commands and their defaults.
+## Contributing
+
+See the [contributing guide](CONTRIBUTING.md) for development, the [glossary](GLOSSARY.md) for project terms
+and the [security policy](SECURITY.md) to report a vulnerability.
 
 Licensed under the [MIT License](LICENSE).

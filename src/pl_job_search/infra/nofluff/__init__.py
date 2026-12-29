@@ -1,7 +1,7 @@
-"""No Fluff Jobs HTML source module."""
+"""No Fluff Jobs source package."""
 
-from .html_source import NoFluffHtmlSource
+from .source import NoFluffSource
 
 __all__ = [
-    "NoFluffHtmlSource",
+    "NoFluffSource",
 ]

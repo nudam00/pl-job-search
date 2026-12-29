@@ -1,17 +1,16 @@
 """Interact with the OpenAI API using HTTP requests."""
 
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
-from pl_job_search.application.ports import InvalidScoreError
+from pl_job_search.application.ports import InvalidScoreError, ScorerError
 
 REQUEST_TIMEOUT_SECONDS = 120
 
 
-class OpenAIHttpError(RuntimeError):
-    """Error raised when an HTTP error occurs while interacting with the OpenAI API."""
+class OpenAIHttpError(ScorerError):
+    """The OpenAI API answered with an error status."""
 
     def __init__(
         self,
@@ -21,16 +20,6 @@ class OpenAIHttpError(RuntimeError):
         message: str,
         retry_after: str | None,
     ) -> None:
-        """Initialize the OpenAIHttpError with details about the HTTP error.
-
-        Args:
-            status (int): The HTTP status code.
-            code (str): The error code.
-            error_type (str | None): The type of the error.
-            message (str): The error message.
-            retry_after (str | None): The time to wait before retrying the request.
-
-        """
         self.status = status
         self.code = code
         self.error_type = error_type
@@ -44,41 +33,15 @@ class OpenAIHttpClient:
     """HTTP client for interacting with the OpenAI API."""
 
     def __init__(self, api_key: str) -> None:
-        """Initialize the OpenAIHttpClient with an API key.
-
-        Args:
-            api_key (str): The API key for authenticating with the OpenAI API.
-
-        """
         self.api_key = api_key
 
     def post(
         self, path: str, payload: dict[str, Any], timeout: float
     ) -> dict[str, Any]:
-        """Send a POST request to the OpenAI API.
-
-        Args:
-            path (str): The API endpoint path.
-            payload (dict): The request payload.
-            timeout (float): The request timeout in seconds.
-
-        Returns:
-            dict: The JSON response from the API.
-
-        Raises:
-            OpenAIHttpError: If there is an HTTP error while interacting with the OpenAI API.
-            RuntimeError: If the request cannot reach the OpenAI API.
-            InvalidScoreError: If the response is not a valid JSON object.
-
-        """
-        url = f"https://api.openai.com{path}"
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != "api.openai.com":
-            msg = f"Unexpected OpenAI URL: {url}"
-            raise ValueError(msg)
+        """Send a POST request with a timeout in seconds and return the JSON object of the answer."""
         try:
             response = httpx.post(
-                url,
+                f"https://api.openai.com{path}",
                 json=payload,
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 timeout=timeout,
@@ -102,7 +65,7 @@ class OpenAIHttpClient:
             ) from exc
         except httpx.RequestError as exc:
             msg = f"OpenAI request failed: {exc}"
-            raise RuntimeError(msg) from exc
+            raise ScorerError(msg) from exc
         msg = "Invalid OpenAI JSON response"
         try:
             data = response.json()

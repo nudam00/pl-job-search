@@ -6,19 +6,7 @@ from pl_job_search.application.ports import OfferSourceError
 
 
 def check_site_url(url: str, host: str) -> SplitResult:
-    """Accept only a plain HTTPS URL of the given host.
-
-    Args:
-        url (str): The URL to check.
-        host (str): The only hostname allowed.
-
-    Returns:
-        SplitResult: The parts of the URL.
-
-    Raises:
-        OfferSourceError: If the URL has another scheme, host or port, or contains credentials.
-
-    """
+    """Return the parts of a plain HTTPS URL of the host, raising `OfferSourceError` for any other URL."""
     msg = f"Unexpected {host} URL: {url}"
     try:
         parsed = urlsplit(url)

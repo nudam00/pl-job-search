@@ -1,39 +1,28 @@
 """The `assess` command: score job offers against a CV PDF."""
 
-import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypedDict, cast
 
 import structlog
 
 from .application import (
-    RUBRIC_VERSION,
     FallbackMatchScorer,
     MatchScorer,
     assess_pending,
     pending_offers,
     shortlist_assessments,
 )
-from .domain import Assessment, Offer
+from .domain import Assessment, CandidateProfile, Exclusions, Offer, Rubric
 from .infra.cv import PdfCvReader
 from .infra.openai import (
     OpenAIDecisionsScorer,
     OpenAIHttpClient,
     OpenAIResponsesScorer,
 )
-from .infra.storage import CsvStore, JsonlStore
+from .infra.storage import JsonlStore, read_exclusions, write_shortlist
 
 log = structlog.get_logger(__name__)
-
-
-class Exclusions(TypedDict):
-    """Structure of the exclusions JSON file."""
-
-    exclude_title_keywords: list[str]
-    exclude_offer_urls: list[str]
-    exclude_company_keywords: list[str]
 
 
 @dataclass(frozen=True)
@@ -49,110 +38,73 @@ class AssessOptions:
     max_required_years: int
 
 
-def _create_scorer(max_required_years: int | None) -> MatchScorer:
+@dataclass(frozen=True)
+class _Input:
+    offers: list[Offer]
+    excluded_urls: set[str]
+    profile: CandidateProfile
+    history: list[Assessment]
+
+
+def _create_scorer(rubric: Rubric) -> MatchScorer:
     client = OpenAIHttpClient(os.environ["OPENAI_API_KEY"])
     return FallbackMatchScorer(
-        OpenAIDecisionsScorer(client, max_required_years),
-        OpenAIResponsesScorer(client, max_required_years),
+        OpenAIDecisionsScorer(client, rubric),
+        OpenAIResponsesScorer(client, rubric),
     )
 
 
-def _read_exclusions(path: Path) -> Exclusions:
-    exclusions = json.loads(path.read_text(encoding="utf-8"))
-    required = {
-        "exclude_title_keywords",
-        "exclude_offer_urls",
-        "exclude_company_keywords",
-    }
-    if (
-        not isinstance(exclusions, dict)
-        or set(exclusions) != required
-        or any(
-            not isinstance(exclusions[key], list)
-            or any(
-                not isinstance(item, str) or not item.strip()
-                for item in exclusions[key]
-            )
-            for key in exclusions
-        )
-    ):
-        msg = "Exclusions must contain exclude_title_keywords, exclude_offer_urls, and exclude_company_keywords lists of nonempty strings"
-        raise ValueError(msg)
-    return cast("Exclusions", exclusions)
+def _read_input(options: AssessOptions) -> _Input:
+    exclusions = (
+        read_exclusions(options.exclusions) if options.exclusions else Exclusions()
+    )
+    offers = JsonlStore(options.offers, Offer).read()
+    excluded_urls = exclusions.excluded_urls(offers)
+    profile = PdfCvReader(options.cv).read()
+    history = JsonlStore(options.history, Assessment).read(missing_ok=True)
+    included = [offer for offer in offers if offer.url not in excluded_urls]
+    return _Input(included, excluded_urls, profile, history)
+
+
+def _score_pending(
+    pending: list[Offer], data: _Input, rubric: Rubric, history_path: Path
+) -> tuple[int, list[str]]:
+    store = JsonlStore(history_path, Assessment)
+
+    def save(assessment: Assessment) -> None:
+        data.history.append(assessment)
+        store.write(data.history)
+
+    return assess_pending(pending, data.profile, rubric, _create_scorer(rubric), save)
+
+
+def _write_shortlist(options: AssessOptions, data: _Input, rubric: Rubric) -> int:
+    selected = shortlist_assessments(data.history, options.threshold, rubric.version)
+    return write_shortlist(
+        options.shortlist,
+        [a for a in selected if a.url not in data.excluded_urls],
+    )
 
 
 def assess(options: AssessOptions) -> int:
-    """Assess job offers against a CV PDF and save the results to a JSONL file.
-
-    Args:
-        options (AssessOptions): The files and settings of the run.
-
-    Returns:
-        int: 0 on success, 1 if the run or the scoring of any offer failed.
-
-    """
-    rubric_version = f"{RUBRIC_VERSION}:max-required-years={options.max_required_years}"
+    """Score the pending offers and write the shortlist; return 1 if the run or any offer failed."""
+    rubric = Rubric(options.max_required_years)
     try:
-        exclusions: Exclusions = (
-            _read_exclusions(options.exclusions)
-            if options.exclusions
-            else {
-                "exclude_title_keywords": [],
-                "exclude_offer_urls": [],
-                "exclude_company_keywords": [],
-            }
-        )
-        offers = JsonlStore(options.offers, Offer).read()
-        excluded_urls = set(exclusions["exclude_offer_urls"]) | {
-            offer.url
-            for offer in offers
-            if any(
-                keyword.casefold() in offer.title.casefold()
-                for keyword in exclusions["exclude_title_keywords"]
-            )
-            or any(
-                keyword.casefold() in (offer.company or "").casefold()
-                for keyword in exclusions["exclude_company_keywords"]
-            )
-        }
-        cv_hash, cv_text = PdfCvReader(options.cv).read()
-        history_store = JsonlStore(options.history, Assessment)
-        history = history_store.read(missing_ok=True)
-        pending = pending_offers(
-            [offer for offer in offers if offer.url not in excluded_urls],
-            history,
-            rubric_version,
-        )
+        data = _read_input(options)
+        pending = pending_offers(data.offers, data.history, rubric.version)
         if pending and not os.environ.get("OPENAI_API_KEY"):
             log.error(
                 "assessment_failed", error="Set OPENAI_API_KEY to assess new offers"
             )
             return 1
         completed, errors = (
-            assess_pending(
-                pending,
-                cv_text,
-                cv_hash,
-                history,
-                _create_scorer(options.max_required_years),
-                history_store.write,
-                rubric_version,
-            )
+            _score_pending(pending, data, rubric, options.history)
             if pending
             else (0, [])
         )
         for error in errors:
             log.error("assessment_failed", error=error)
-        selected = CsvStore.write_shortlist(
-            options.shortlist,
-            [
-                assessment
-                for assessment in shortlist_assessments(
-                    history, options.threshold, rubric_version
-                )
-                if assessment.url not in excluded_urls
-            ],
-        )
+        selected = _write_shortlist(options, data, rubric)
     except (OSError, ValueError) as exc:
         log.error("assessment_failed", error=str(exc))  # noqa: TRY400
         return 1

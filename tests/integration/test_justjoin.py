@@ -10,7 +10,7 @@ import pytest
 from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.cli import main
 from pl_job_search.domain import Offer
-from pl_job_search.infra.justjoin import JustJoinHtmlSource
+from pl_job_search.infra.justjoin import JustJoinSource
 from tests.integration.justjoin_pages import (
     LISTING,
     OFFER_ONE,
@@ -26,8 +26,8 @@ pytestmark = pytest.mark.usefixtures("clock")
 
 def collect(url: str = LISTING) -> list[Offer]:
     """Collect all offers of a Just Join IT listing."""
-    with closing(JustJoinHtmlSource()) as source:
-        return list(source.collect(url))
+    with closing(JustJoinSource()) as source:
+        return list(source.collect(url, set()))
 
 
 def test_rejects_untrusted_offer_url_from_page(site) -> None:

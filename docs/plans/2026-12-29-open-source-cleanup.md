@@ -13,7 +13,8 @@ then fixes, then the move to an installable package, then the split into smaller
   Decisions requests send no `store` field, because the OpenAI API reference could not be reached.
 - PR 3 is done. If `pl-job-search` fails with `ModuleNotFoundError`, check for the macOS `hidden` flag on the `.pth` file in `.venv`, which makes Python 3.14
   skip it; `chflags -R nohidden .venv` fixed it on the owner's machine.
-- Next: PR 4. The live check in the merge condition of PR 2 is left to the owner.
+- PR 4 is done. The live checks in the merge conditions of PR 2 and PR 4 are left to the owner.
+- Next: PR 5.
 - The PRs are merged in order; each starts from `main` with the previous one merged.
 - The release is 2.0.0. The owner merges the release-please pull request only after PR 5.
 
@@ -361,11 +362,11 @@ Modify `domain/assessment.py` and callers.
 
 Steps:
 
-- [ ] Write unit tests for the limits of `MatchScore`, for `excluded_urls` (case, `company=None`, listed URL that is not among the offers) and for `Rubric(3).version` and
+- [x] Write unit tests for the limits of `MatchScore`, for `excluded_urls` (case, `company=None`, listed URL that is not among the offers) and for `Rubric(3).version` and
   its instructions. Run them: FAIL.
-- [ ] Implement the types. The branch for `max_required_years=None` goes away, because the command always passes a number. The rest of the text is moved, not retyped.
-- [ ] Adapt the callers in `application/`, `infra/openai/` and `assess_command.py` just enough to work.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS, including `test_prompt_text_is_unchanged`.
+- [x] Implement the types. The branch for `max_required_years=None` goes away, because the command always passes a number. The rest of the text is moved, not retyped.
+- [x] Adapt the callers in `application/`, `infra/openai/` and `assess_command.py` just enough to work.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS, including `test_prompt_text_is_unchanged`.
 
 ### Task 4.2: Named errors and the assessment workflow
 
@@ -382,15 +383,15 @@ Steps:
 
 Steps:
 
-- [ ] Implement the errors and signatures. `assess_pending` catches only `ScorerError` (stop) and `InvalidScoreError` (next offer). The `save` function in
+- [x] Implement the errors and signatures. `assess_pending` catches only `ScorerError` (stop) and `InvalidScoreError` (next offer). The `save` function in
   `assess_command.py` appends to the history and rewrites the file with `JsonlStore.write`.
-- [ ] Both scorers build `MatchScore` and turn `KeyError`, `StopIteration`, `TypeError` and `ValueError` into `InvalidScoreError` naming the API and the offer URL. API
+- [x] Both scorers build `MatchScore` and turn `KeyError`, `StopIteration`, `TypeError` and `ValueError` into `InvalidScoreError` naming the API and the offer URL. API
   and connection failures become `ScorerError`.
   Remove `DecisionRateLimitError` and raise `ScorerUnavailableError` in its place.
-- [ ] In `OpenAIHttpClient`, delete the check of the constant URL. In `OpenAIDecisionsScorer`, split the retry loop so that the decision "retry, switch or stop" is one
+- [x] In `OpenAIHttpClient`, delete the check of the constant URL. In `OpenAIDecisionsScorer`, split the retry loop so that the decision "retry, switch or stop" is one
   method, and the line after the loop that cannot be reached goes away.
-- [ ] In `collect_offers`, raise `OfferSourceError` for an unknown host.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
+- [x] In `collect_offers`, raise `OfferSourceError` for an unknown host.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
 
 ### Task 4.3: Shared web helpers
 
@@ -410,12 +411,12 @@ Steps:
 
 Steps:
 
-- [ ] Write unit tests: spacing with `clock`; `request` refuses a foreign URL without sending; script tags with other scripts in between, in both orders of
+- [x] Write unit tests: spacing with `clock`; `request` refuses a foreign URL without sending; script tags with other scripts in between, in both orders of
   `__NEXT_DATA__` and JSON-LD. The last one replaces
   `test_protocol_keeps_next_state_and_json_ld_separate`. Run them: FAIL.
-- [ ] Implement the helpers.
-- [ ] Use `RequestSpacing` in `OpenAIDecisionsScorer` with its 2 seconds.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
+- [x] Implement the helpers.
+- [x] Use `RequestSpacing` in `OpenAIDecisionsScorer` with its 2 seconds.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
 
 ### Task 4.4: Just Join IT and No Fluff Jobs
 
@@ -431,13 +432,13 @@ Each `offer_parser.py` has functions that take HTML or decoded data and never fe
 
 Steps:
 
-- [ ] Move Just Join IT to these modules. The search for `<a aria-label="Next">` becomes a small `HTMLParser` in its `offer_parser.py`. The description is passed on unchanged, as HTML.
-- [ ] Move No Fluff Jobs. Split building the description and the fetch method: one method for the search request, one for a request with retries after 429, one for the
+- [x] Move Just Join IT to these modules. The search for `<a aria-label="Next">` becomes a small `HTMLParser` in its `offer_parser.py`. The description is passed on unchanged, as HTML.
+- [x] Move No Fluff Jobs. Split building the description and the fetch method: one method for the search request, one for a request with retries after 429, one for the
   retry delay. Retries stay only here.
   After the wait for a 429, call `spacing.mark()`, so that a full request delay still follows; `test_rate_limit_waits_and_slows_down` pins this.
-- [ ] Move `reading_site_data` into the `parse_*` functions where the data is read there.
-- [ ] Register the new classes in `collect_command.py` and rename the imports in tests.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS without changed expected values.
+- [x] Move `reading_site_data` into the `parse_*` functions where the data is read there.
+- [x] Register the new classes in `collect_command.py` and rename the imports in tests.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS without changed expected values.
 
 ### Task 4.5: The Protocol
 
@@ -451,11 +452,11 @@ Steps:
 
 Steps:
 
-- [ ] Move the code. Split `_get` into starting Chrome, waiting for the page data (with the challenge) and reading. Split `_allow_navigation` into the navigation check
+- [x] Move the code. Split `_get` into starting Chrome, waiting for the page data (with the challenge) and reading. Split `_allow_navigation` into the navigation check
   and a function `_is_unneeded(request)`.
-- [ ] While Chrome is open, wait with `spacing.wait` and a function around `page.wait_for_timeout`, because Playwright's event loop must keep running.
-- [ ] Import Playwright at the top of `browser.py` and delete the `ImportError` branch: it is a normal dependency.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
+- [x] While Chrome is open, wait with `spacing.wait` and a function around `page.wait_for_timeout`, because Playwright's event loop must keep running.
+- [x] Import Playwright at the top of `browser.py` and delete the `ImportError` branch: it is a normal dependency.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
 
 ### Task 4.6: Storage, CV and the assess command
 
@@ -464,25 +465,25 @@ Steps:
 **Produces:** `read_exclusions(path: Path) -> Exclusions`, `read_listings(path: Path) -> list[str]`, `write_shortlist(path: Path, assessments: list[Assessment]) -> int`,
 `PdfCvReader.read() -> CandidateProfile`.
 
-- [ ] Point the existing exclusion tests at `read_exclusions` and add that an error names the file. Run them: FAIL.
-- [ ] Implement `read_exclusions` with the same three required lists of nonempty strings. Remove the `TypedDict` and the keyword matching from `assess_command.py`.
-- [ ] Replace the class `CsvStore` with the two functions.
-- [ ] Split `assess(options)` into reading the input, scoring pending offers and writing the shortlist. No function in the command modules is longer than about 40 lines.
-- [ ] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
+- [x] Point the existing exclusion tests at `read_exclusions` and add that an error names the file. Run them: FAIL.
+- [x] Implement `read_exclusions` with the same three required lists of nonempty strings. Remove the `TypedDict` and the keyword matching from `assess_command.py`.
+- [x] Replace the class `CsvStore` with the two functions.
+- [x] Split `assess(options)` into reading the input, scoring pending offers and writing the shortlist. No function in the command modules is longer than about 40 lines.
+- [x] Run `uv run --no-sync pytest --no-cov`. Expected: PASS.
 
 ### Task 4.7: Docstrings and project rules
 
 **Files:** Modify all modules, `pyproject.toml`, `AGENTS.md`, `README.md`.
 
-- [ ] Give public modules, classes and methods a description only. Remove all `Args`, `Returns` and `Raises` sections, and the docstrings of `__init__` and of names
+- [x] Give public modules, classes and methods a description only. Remove all `Args`, `Returns` and `Raises` sections, and the docstrings of `__init__` and of names
   starting with `_`. Keep facts that the signature does not show, such as units or which error skips an offer.
-- [ ] In `pyproject.toml`, add `D107` to the global Ruff `ignore` list and delete it from the list for tests.
-- [ ] Run `grep -rnE "^\s+(Args|Returns|Raises):" src`. Expected: no output.
-- [ ] In `AGENTS.md`, replace the docstring rule for `src/` with the one above (keep the one for `tests/`), move the rubric path to `src/pl_job_search/domain/rubric.py`, and describe adding a job site: a
+- [x] In `pyproject.toml`, add `D107` to the global Ruff `ignore` list and delete it from the list for tests.
+- [x] Run `grep -rnE "^\s+(Args|Returns|Raises):" src`. Expected: no output.
+- [x] In `AGENTS.md`, replace the docstring rule for `src/` with the one above (keep the one for `tests/`), move the rubric path to `src/pl_job_search/domain/rubric.py`, and describe adding a job site: a
   package in `infra/` with `source.py` and `offer_parser.py`,
   `check_site_url` and `SiteClient` from `infra/web/`, registration with `ExitStack` in `collect_command.py`. Check every other path in the file.
-- [ ] Delete `noqa` comments that are no longer needed; `uv run --no-sync pre-commit run ruff-check --all-files` reports unused ones.
-- [ ] Run `bash .harness/check.sh`. Expected: passes with at least 90% coverage.
+- [x] Delete `noqa` comments that are no longer needed; `uv run --no-sync pre-commit run ruff-check --all-files` reports unused ones.
+- [x] Run `bash .harness/check.sh`. Expected: passes with at least 90% coverage.
 
 ## PR 5: docs: present the project and add a contributing guide
 

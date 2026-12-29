@@ -9,7 +9,7 @@ import pytest
 
 from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
-from pl_job_search.infra.nofluff import NoFluffHtmlSource
+from pl_job_search.infra.nofluff import NoFluffSource
 from tests.integration.justjoin_pages import run_collect
 
 pytestmark = pytest.mark.usefixtures("clock")
@@ -70,7 +70,7 @@ def empty_listing() -> httpx.Response:
 
 def collect(url: str = LISTING, known_urls: set[str] | None = None) -> list[Offer]:
     """Collect the unknown offers of a No Fluff Jobs listing."""
-    with closing(NoFluffHtmlSource()) as source:
+    with closing(NoFluffSource()) as source:
         return list(source.collect(url, known_urls or set()))
 
 

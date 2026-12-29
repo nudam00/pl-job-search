@@ -2,7 +2,23 @@
 
 from dataclasses import dataclass
 
-from .model import Offer
+from .candidate_profile import CandidateProfile
+from .offer import Offer
+from .rubric import MAX_SCORE
+
+
+@dataclass(frozen=True)
+class MatchScore:
+    """A score from 0 to the top rubric level with a confidence from 0 to 1."""
+
+    score: float
+    confidence: float
+
+    def __post_init__(self) -> None:
+        """Refuse values outside their ranges, also NaN."""
+        if not (0 <= self.score <= MAX_SCORE and 0 <= self.confidence <= 1):
+            msg = "Score or confidence outside expected range"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -21,38 +37,24 @@ class Assessment:
     rubric_version: str
 
     @classmethod
-    def for_offer(  # noqa: PLR0913, PLR0917 - six arguments are necessary for this use case
+    def for_offer(
         cls,
         offer: Offer,
-        score: float,
-        confidence: float,
-        assessed_at: str,
-        cv_hash: str,
+        match: MatchScore,
+        profile: CandidateProfile,
         rubric_version: str,
+        assessed_at: str,
     ) -> "Assessment":
-        """Create an assessment for a given offer with the provided score and confidence.
-
-        Args:
-            offer (Offer): The offer to be assessed.
-            score (float): The match score for the offer.
-            confidence (float): The confidence level of the score.
-            assessed_at (str): The timestamp when the assessment was made.
-            cv_hash (str): The hash of the candidate's CV used for the assessment.
-            rubric_version (str): The version of the rubric used for scoring.
-
-        Returns:
-            Assessment: An instance of the Assessment class representing the assessment of the offer.
-
-        """
+        """Create the record of one scored offer."""
         return cls(
             offer.url,
             offer.title,
             offer.company,
             offer.location,
             offer.date_posted,
-            score,
-            confidence,
+            match.score,
+            match.confidence,
             assessed_at,
-            cv_hash,
+            profile.cv_hash,
             rubric_version,
         )

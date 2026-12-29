@@ -6,26 +6,17 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from pl_job_search.domain import CandidateProfile
+
 
 class PdfCvReader:
-    """Reads text from a PDF CV file file."""
+    """Reads the candidate profile from a PDF CV file."""
 
     def __init__(self, path: Path) -> None:
-        """Initialize the PdfCvReader with the path to the PDF file.
-
-        Args:
-            path (Path): The path to the PDF CV file.
-
-        """
         self.path = path
 
-    def read(self) -> tuple[str, str]:
-        """Read the text from the PDF CV file.
-
-        Returns:
-            tuple[str, str]: A tuple containing the SHA-256 hash of the PDF file and the extracted text.
-
-        """
+    def read(self) -> CandidateProfile:
+        """Return the text of the PDF and the SHA-256 hash of its file."""
         digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
         try:
             text = "\n".join(
@@ -37,4 +28,4 @@ class PdfCvReader:
         if not text:
             msg = f"No selectable text in {self.path}; use a text PDF or OCR it first"
             raise ValueError(msg)
-        return digest, text
+        return CandidateProfile(text, digest)

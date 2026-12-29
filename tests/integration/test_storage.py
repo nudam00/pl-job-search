@@ -7,7 +7,7 @@ import pytest
 
 from pl_job_search.cli import main
 from pl_job_search.domain import Assessment, Offer
-from pl_job_search.infra.storage import CsvStore, JsonlStore
+from pl_job_search.infra.storage import JsonlStore, write_shortlist
 from tests.integration.assess_fakes import offer
 
 
@@ -72,7 +72,7 @@ def test_shortlist_neutralizes_formulas(tmp_path: Path, title: str) -> None:
         "https://example.com", title, "C++ (=senior)", None, None, -1.5, 1, "", "", ""
     )
 
-    CsvStore.write_shortlist(path, [assessment])
+    write_shortlist(path, [assessment])
 
     with path.open(newline="", encoding="utf-8") as file:
         [row] = csv.DictReader(file)

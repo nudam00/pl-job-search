@@ -9,18 +9,7 @@ from pl_job_search.application.ports import OfferSourceError
 
 @contextmanager
 def reading_site_data(url: str) -> Generator[None]:
-    """Turn errors from reading unexpected page data into one source error.
-
-    Args:
-        url (str): The URL of the page whose data is read.
-
-    Yields:
-        None: Control to the block that reads the data.
-
-    Raises:
-        OfferSourceError: If the data does not have the expected shape.
-
-    """
+    """Turn errors from reading unexpected page data into `OfferSourceError`."""
     try:
         yield
     except (

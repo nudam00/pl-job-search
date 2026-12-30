@@ -21,7 +21,9 @@ from tests.integration.justjoin_pages import (
 pytestmark = pytest.mark.usefixtures("clock")
 
 
-def test_collects_pages_and_skips_saved_offer_details(site) -> None:
+def test_collects_pages_and_skips_saved_offer_details(
+    site, capsys: pytest.CaptureFixture[str]
+) -> None:
     html = {
         LISTING: page(
             {
@@ -56,7 +58,7 @@ def test_collects_pages_and_skips_saved_offer_details(site) -> None:
         listings = root / "listings.csv"
         listings.write_text(f"url\n{LISTING}\n{LISTING}\n", encoding="utf-8")
         output = root / "offers.jsonl"
-        output.write_text(
+        saved_line = (
             json.dumps(
                 {
                     "url": OFFER_ONE,
@@ -71,17 +73,23 @@ def test_collects_pages_and_skips_saved_offer_details(site) -> None:
                     "source_url": LISTING,
                 }
             )
-            + "\n",
-            encoding="utf-8",
+            + "\n"
         )
+        output.write_text(saved_line * 2, encoding="utf-8")
         assert main(["collect", str(listings), str(output)]) == 0
+        first = capsys.readouterr().err
+        assert "new=1" in first
+        assert "total=2" in first
         assert main(["collect", str(listings), str(output)]) == 0
+        second = capsys.readouterr().err
+        assert "new=0" in second
+        assert "total=2" in second
 
         offers = [json.loads(line) for line in output.read_text().splitlines()]
-        assert [item["url"] for item in offers] == [OFFER_ONE, OFFER_TWO]
+        assert [item["url"] for item in offers] == [OFFER_ONE, OFFER_ONE, OFFER_TWO]
         assert offers[0]["company"] == "Example"
         assert offers[0]["title"] == "Saved AI Engineer"
-        assert offers[1]["source_url"] == PAGE_TWO
+        assert offers[2]["source_url"] == PAGE_TWO
         fetched = [str(request.url) for request in site.requests]
         assert len(site.requests) == 5
         assert fetched.count(OFFER_ONE) == 0

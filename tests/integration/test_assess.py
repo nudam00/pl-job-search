@@ -171,6 +171,44 @@ def test_each_score_is_appended_to_unchanged_history(run: Run) -> None:
     assert run.saved_urls() == ["u", offer("one").url, offer("two").url]
 
 
+@pytest.mark.parametrize("key", [None, ""])
+def test_missing_key_fails_only_with_pending_offers(
+    run: Run, capsys: pytest.CaptureFixture[str], key: str | None
+) -> None:
+    if key is None:
+        run.monkeypatch.delenv("OPENAI_API_KEY")
+    else:
+        run.monkeypatch.setenv("OPENAI_API_KEY", key)
+    http = run.post()
+
+    assert run.main() == 1
+
+    http.assert_not_called()
+    output = capsys.readouterr().err
+    assert output.count("\n") == 1
+    assert "assessment_failed" in output
+    assert "Set OPENAI_API_KEY to assess new offers" in output
+
+    write_records(run.offers, [])
+    assert run.main() == 0
+
+
+def test_interrupt_keeps_saved_assessments_and_shortlist(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_records(run.offers, [offer("one"), offer("two")])
+    run.shortlist.write_text("old shortlist", encoding="utf-8")
+    run.post(decision(), KeyboardInterrupt())
+
+    assert run.main() == 130
+
+    assert run.saved_urls() == [offer("one").url]
+    assert run.shortlist.read_text(encoding="utf-8") == "old shortlist"
+    output = capsys.readouterr().err
+    assert "assessment_cancelled" in output
+    assert "Traceback" not in output
+
+
 @pytest.mark.parametrize(
     "options", [["--threshold", "5"], ["--max-required-years", "-1"]]
 )

@@ -37,7 +37,7 @@ collect listings="data/listings.csv" output="data/offers.jsonl":
     uv run --frozen --no-dev pl-job-search collect "{{listings}}" "{{output}}"
 
 # Run assessment
-assess offers cv="data/cv.pdf" history="data/assessments.jsonl" shortlist="data/shortlist.csv" threshold="2.0" exclusions="data/exclusions.json" max_required_years="5":
+assess offers="data/offers.jsonl" cv="data/cv.pdf" history="data/assessments.jsonl" shortlist="data/shortlist.csv" threshold="2.0" exclusions="data/exclusions.json" max_required_years="5":
     uv run --frozen --no-dev pl-job-search assess "{{offers}}" "{{cv}}" "{{history}}" "{{shortlist}}" --threshold {{threshold}} --exclusions "{{exclusions}}" --max-required-years {{max_required_years}}
 
 # Clean build artifacts and caches

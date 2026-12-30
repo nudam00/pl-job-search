@@ -22,7 +22,7 @@ CI runs the linters, a secret scan and the tests. Run the same checks with `just
 | With `just` | Without `just` |
 |---|---|
 | `just install-dev` | `uv sync --frozen`, then `uv run pre-commit install` |
-| `just lint` | `uv run --frozen pre-commit run --all-files` |
+| `just lint` | `uv run --locked pre-commit run --all-files` |
 | `just secrets` (whole Git history) | `uv run --frozen pre-commit run gitleaks-history --all-files --hook-stage manual` |
 | `just test` | `uv run --frozen pytest` |
 

@@ -1,6 +1,6 @@
-# Job offer collection
+# PL Job Search glossary
 
-The application collects offers shown on selected Just Join IT, No Fluff Jobs, and The Protocol listing pages.
+The application collects offers from Just Join IT, No Fluff Jobs, and The Protocol listing pages and assesses them against a CV.
 
 ## Language
 
@@ -13,7 +13,7 @@ A single job posting linked from a listing. The same offer may occur on multiple
 _Avoid_: Listing item
 
 **Candidate profile**:
-The candidate's career evidence derived from their CV.
+The candidate's career evidence, taken from their CV.
 _Avoid_: CV copy
 
 **Match assessment**:

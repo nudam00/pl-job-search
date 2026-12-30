@@ -59,11 +59,10 @@ def _read_input(options: AssessOptions) -> _Input:
         read_exclusions(options.exclusions) if options.exclusions else Exclusions()
     )
     offers = JsonlStore(options.offers, Offer).read()
-    excluded_urls = exclusions.excluded_urls(offers)
     profile = PdfCvReader(options.cv).read()
     history = JsonlStore(options.history, Assessment).read(missing_ok=True)
-    included = [offer for offer in offers if offer.url not in excluded_urls]
-    return _Input(included, excluded_urls, profile, history)
+    excluded_urls = exclusions.excluded_urls([*offers, *history])
+    return _Input(offers, excluded_urls, profile, history)
 
 
 def _score_pending(
@@ -79,11 +78,10 @@ def _score_pending(
 
 
 def _write_shortlist(options: AssessOptions, data: _Input, rubric: Rubric) -> int:
-    selected = shortlist_assessments(data.history, options.threshold, rubric.version)
-    return write_shortlist(
-        options.shortlist,
-        [a for a in selected if a.url not in data.excluded_urls],
+    selected = shortlist_assessments(
+        data.history, options.threshold, rubric.version, data.excluded_urls
     )
+    return write_shortlist(options.shortlist, selected)
 
 
 def assess(options: AssessOptions) -> int:
@@ -91,7 +89,9 @@ def assess(options: AssessOptions) -> int:
     rubric = Rubric(options.max_required_years)
     try:
         data = _read_input(options)
-        pending = pending_offers(data.offers, data.history, rubric.version)
+        pending = pending_offers(
+            data.offers, data.history, rubric.version, data.excluded_urls
+        )
         if pending and not os.environ.get("OPENAI_API_KEY"):
             log.error(
                 "assessment_failed", error="Set OPENAI_API_KEY to assess new offers"

@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .assessment import Assessment
 from .offer import Offer
 
 
@@ -14,13 +15,13 @@ class Exclusions:
     company_keywords: tuple[str, ...] = ()
     offer_urls: frozenset[str] = frozenset()
 
-    def excluded_urls(self, offers: Iterable[Offer]) -> set[str]:
-        """Return the listed URLs and those of offers whose title or company has a keyword, ignoring case."""
+    def excluded_urls(self, records: Iterable[Offer | Assessment]) -> set[str]:
+        """Return the listed URLs and those of records whose title or company has a keyword, ignoring case."""
         return set(self.offer_urls) | {
-            offer.url
-            for offer in offers
-            if self._contains(offer.title, self.title_keywords)
-            or self._contains(offer.company or "", self.company_keywords)
+            record.url
+            for record in records
+            if self._contains(record.title, self.title_keywords)
+            or self._contains(record.company or "", self.company_keywords)
         }
 
     @staticmethod

@@ -6,7 +6,10 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Offer:
-    """Represents a job offer with relevant details."""
+    """A job offer collected from a job site.
+
+    `url` is the offer's own page and `source_url` is the listing URL it was collected from.
+    """
 
     url: str
     title: str

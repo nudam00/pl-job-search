@@ -6,7 +6,7 @@ In `src/`, public modules, classes and methods have a description only, without 
 State facts that the signature does not show, such as units or which error skips an offer.
 In `tests/`, test functions, test modules and `__init__` have no docstring; every other function, class, method and module has a one-line one.
 
-- `src/pl_job_search/domain/` holds the `Offer`, `Assessment`, `CandidateProfile`, `Rubric` and `Exclusions` types. It has no infrastructure dependencies.
+- `src/pl_job_search/domain/` holds the `Offer`, `Assessment`, `CandidateProfile`, `MatchScore`, `Rubric` and `Exclusions` types. It has no infrastructure dependencies.
 - `src/pl_job_search/application/` holds collection and assessment workflows, scorer selection, ports and their errors.
 - `src/pl_job_search/infra/` handles HTTP, the browser, HTML/PDF parsing, and CSV/JSON/JSONL storage.
 - `src/pl_job_search/cli.py` is the `pl-job-search` command. `collect_command.py` and `assess_command.py` next to it connect these parts.

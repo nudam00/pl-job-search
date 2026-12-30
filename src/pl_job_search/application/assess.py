@@ -1,6 +1,7 @@
 """Application-level use case for assessing offers against a CV using a rubric."""
 
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime
 
 from pl_job_search.domain import Assessment, CandidateProfile, Offer, Rubric
@@ -12,21 +13,25 @@ def pending_offers(
     offers: list[Offer],
     assessments: list[Assessment],
     rubric_version: str,
+    excluded_urls: AbstractSet[str],
 ) -> list[Offer]:
-    """Return each offer once that has no assessment for the rubric version, regardless of CV."""
+    """Return each offer once that is not excluded and has no assessment for the rubric version, regardless of CV."""
     assessed = {a.url for a in assessments if a.rubric_version == rubric_version}
     pending = []
     for offer in offers:
-        if offer.url not in assessed:
+        if offer.url not in assessed and offer.url not in excluded_urls:
             pending.append(offer)
             assessed.add(offer.url)
     return pending
 
 
 def shortlist_assessments(
-    assessments: list[Assessment], threshold: float, rubric_version: str
+    assessments: list[Assessment],
+    threshold: float,
+    rubric_version: str,
+    excluded_urls: AbstractSet[str],
 ) -> list[Assessment]:
-    """Select the latest assessment per URL for the rubric, regardless of CV, best first."""
+    """Select the latest assessment per URL for the rubric that is not excluded, regardless of CV, best first."""
     current = {
         assessment.url: assessment
         for assessment in assessments
@@ -36,7 +41,7 @@ def shortlist_assessments(
         (
             assessment
             for assessment in current.values()
-            if assessment.score >= threshold
+            if assessment.score >= threshold and assessment.url not in excluded_urls
         ),
         key=lambda assessment: (-assessment.score, assessment.url),
     )

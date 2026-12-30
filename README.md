@@ -84,7 +84,7 @@ Scores range from 0 to 4; the default shortlist threshold is 2.0.
 With `--max-required-years 5`, requirements up to and including `5+ years` remain eligible.
 A clear requirement of 6 or more years scores No fit; higher years listed only as preferred remain eligible.
 Change the number to suit your experience.
-The exclusions file keeps matching titles, companies, and URLs out of scoring and the shortlist. Its three lists may be empty. Files in `data/` are ignored by Git.
+The exclusions file keeps matching titles, companies, and URLs out of scoring and the shortlist, including saved assessments. Its three lists may be empty. Files in `data/` are ignored by Git.
 If the PDF contains no selectable text, run OCR on it first. Assessment sends the extracted CV text and offer details to OpenAI and can incur API charges.
 
 If you already have offer data, skip collection and pass your own JSONL file as the first argument to the assessment command.

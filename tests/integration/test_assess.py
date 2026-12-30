@@ -74,7 +74,7 @@ def test_history_record_format(run: Run) -> None:
     assert record["rubric_version"] == "6:max-required-years=5"
 
 
-def test_exclusion_keeps_older_history_of_missing_offers(
+def test_exclusion_drops_older_history_of_missing_offers(
     run: Run, tmp_path: Path
 ) -> None:
     run.post(decision())
@@ -86,11 +86,13 @@ def test_exclusion_keeps_older_history_of_missing_offers(
         '"exclude_company_keywords": []}',
         encoding="utf-8",
     )
+    history = run.history.read_bytes()
 
     assert run.main("--exclusions", str(exclusions)) == 0
 
     with run.shortlist.open(newline="", encoding="utf-8") as file:
-        assert [row["url"] for row in csv.DictReader(file)] == [offer("one").url]
+        assert list(csv.DictReader(file)) == []
+    assert run.history.read_bytes() == history
 
 
 def test_cv_without_text_fails(run: Run) -> None:

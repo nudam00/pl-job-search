@@ -92,7 +92,9 @@ def test_rejects_unsupported_host_before_fetching(site) -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         listings = root / "listings.csv"
-        listings.write_text("url\nhttps://other.example/jobs\n", encoding="utf-8")
+        listings.write_text(
+            f"url\n{LISTING}\nhttps://other.example/jobs\n", encoding="utf-8"
+        )
         assert main(["collect", str(listings), str(root / "offers.jsonl")]) == 1
         assert site.requests == []
         assert list(root.glob("*.jsonl")) == []

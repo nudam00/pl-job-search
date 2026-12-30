@@ -2,7 +2,14 @@ from dataclasses import replace
 
 import pytest
 
-from pl_job_search.domain import MAX_SCORE, Exclusions, MatchScore, Rubric
+from pl_job_search.domain import (
+    MAX_SCORE,
+    Assessment,
+    CandidateProfile,
+    Exclusions,
+    MatchScore,
+    Rubric,
+)
 from tests.integration.assess_fakes import offer
 
 
@@ -33,15 +40,25 @@ def test_excluded_urls() -> None:
     title = replace(offer("one"), title="Senior TESTER")
     company = replace(offer("two"), company="Acme Systems")
     without_company = replace(offer("three"), company=None)
+    assessment = Assessment.for_offer(
+        replace(offer("four"), title="Manual tester"),
+        MatchScore(1, 1),
+        CandidateProfile("hash", "CV"),
+        "1",
+        "2026-01-01T00:00:00+00:00",
+    )
     exclusions = Exclusions(
         title_keywords=("tester",),
         company_keywords=("ACME",),
         offer_urls=frozenset({"https://example.com/not-among-offers"}),
     )
 
-    assert exclusions.excluded_urls([title, company, without_company]) == {
+    records = [title, company, without_company, assessment]
+
+    assert exclusions.excluded_urls(records) == {
         title.url,
         company.url,
+        assessment.url,
         "https://example.com/not-among-offers",
     }
 

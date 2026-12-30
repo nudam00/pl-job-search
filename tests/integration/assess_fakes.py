@@ -118,7 +118,7 @@ class Run:
         paths = [self.offers, self.cv, self.history, self.shortlist]
         return main(["assess", *map(str, paths), *options])
 
-    def post(self, *answers: httpx.Response | Exception) -> Mock:
+    def post(self, *answers: httpx.Response | BaseException) -> Mock:
         """Replace `httpx.post` with a mock that gives the answers in turn."""
         http = Mock(side_effect=answers)
         self.monkeypatch.setattr(httpx, "post", http)

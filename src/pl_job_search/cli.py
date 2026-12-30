@@ -62,14 +62,14 @@ def _parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--threshold",
         type=_threshold,
         default=2.0,
-        help=f"Minimum score from 0 to {MAX_SCORE} (default: 2.0)",
+        help=f"Minimum score from 0 to {MAX_SCORE} (default: %(default)s)",
     )
     assess_parser.add_argument("--exclusions", type=Path, help="Exclusions JSON file")
     assess_parser.add_argument(
         "--max-required-years",
         type=_max_required_years,
         default=5,
-        help="Score clear requirements above this many years as No fit (default: 5)",
+        help="Score clear requirements above this many years as No fit (default: %(default)s)",
     )
     return parser.parse_args(argv)
 

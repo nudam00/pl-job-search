@@ -47,7 +47,11 @@ class _Input:
 
 
 def _create_scorer(rubric: Rubric) -> MatchScorer:
-    client = OpenAIHttpClient(os.environ["OPENAI_API_KEY"])
+    key = os.environ.get("OPENAI_API_KEY")
+    if not key:
+        msg = "Set OPENAI_API_KEY to assess new offers"
+        raise ValueError(msg)
+    client = OpenAIHttpClient(key)
     return FallbackMatchScorer(
         OpenAIDecisionsScorer(client, rubric),
         OpenAIResponsesScorer(client, rubric),
@@ -85,18 +89,13 @@ def _write_shortlist(options: AssessOptions, data: _Input, rubric: Rubric) -> in
 
 
 def assess(options: AssessOptions) -> int:
-    """Score the pending offers and write the shortlist; return 1 if the run or any offer failed."""
+    """Score the pending offers and write the shortlist; return 1 if the run or any offer failed, 130 if interrupted."""
     rubric = Rubric(options.max_required_years)
     try:
         data = _read_input(options)
         pending = pending_offers(
             data.offers, data.history, rubric.version, data.excluded_urls
         )
-        if pending and not os.environ.get("OPENAI_API_KEY"):
-            log.error(
-                "assessment_failed", error="Set OPENAI_API_KEY to assess new offers"
-            )
-            return 1
         completed, errors = (
             _score_pending(pending, data, rubric, options.history)
             if pending
@@ -108,6 +107,9 @@ def assess(options: AssessOptions) -> int:
     except (OSError, ValueError) as exc:
         log.error("assessment_failed", error=str(exc))  # noqa: TRY400
         return 1
+    except KeyboardInterrupt:
+        log.info("assessment_cancelled")
+        return 130
     log.info(
         "assessment_finished",
         assessed=completed,

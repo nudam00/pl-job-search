@@ -21,6 +21,7 @@ def collect(listings: Path, output: Path) -> int:
         urls = read_listings(listings)
         store = JsonlStore(output, Offer)
         existing = store.read(missing_ok=True)
+        known = len({offer.url for offer in existing})
         with ExitStack() as resources:
             just_join_source = JustJoinSource()
             resources.callback(just_join_source.close)
@@ -44,5 +45,10 @@ def collect(listings: Path, output: Path) -> int:
     except KeyboardInterrupt:
         log.info("offer_collection_cancelled")
         return 130
-    log.info("offers_saved", count=len(offers), output=str(output))
+    log.info(
+        "offers_saved",
+        new=len(offers) - known,
+        total=len(offers),
+        output=str(output),
+    )
     return 0

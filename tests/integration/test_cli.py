@@ -55,6 +55,16 @@ def test_wrong_option_values(
     assert message in capsys.readouterr().err
 
 
+def test_help_shows_defaults(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        cli.main(["assess", "--help"])
+
+    assert error.value.code == 0
+    text = " ".join(capsys.readouterr().out.split())
+    assert "(default: 2.0)" in text
+    assert "(default: 5)" in text
+
+
 def test_missing_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as error:
         cli.main([])

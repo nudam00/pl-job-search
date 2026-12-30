@@ -33,6 +33,10 @@ class OpenAIHttpClient:
     """HTTP client for interacting with the OpenAI API."""
 
     def __init__(self, api_key: str) -> None:
+        # httpx would fail on each request with an error that shows the key.
+        if not (api_key.isascii() and api_key.isprintable()) or " " in api_key:
+            msg = "OPENAI_API_KEY must be ASCII without spaces or control characters"
+            raise ValueError(msg)
         self.api_key = api_key
 
     def post(

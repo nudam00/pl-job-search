@@ -1,6 +1,5 @@
 """Report data of a job site that no longer has the expected shape."""
 
-import json
 from collections.abc import Generator
 from contextlib import contextmanager
 
@@ -16,8 +15,9 @@ def reading_site_data(url: str) -> Generator[None]:
         LookupError,
         TypeError,
         AttributeError,
+        ValueError,
         OverflowError,
-        json.JSONDecodeError,
+        OSError,
     ) as exc:
         msg = f"Unexpected data at {url}; the site may have changed"
         raise OfferSourceError(msg) from exc

@@ -4,6 +4,7 @@ import operator
 from collections.abc import Iterator
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
+from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
 from pl_job_search.infra.web import check_site_url, reading_site_data
 
@@ -46,12 +47,12 @@ class TheProtocolSource:
             path = check_site_url(url, HOST).path.rstrip("/")
             if path not in {"/praca", "/filtry"} and not path.startswith("/filtry/"):
                 msg = f"Not a The Protocol listing URL: {url}"
-                raise ValueError(msg)
+                raise OfferSourceError(msg)
             listing = parse_listing(self._browser.read_page(url), url)
             with reading_site_data(url):
                 if listing["page"]["number"] != number:
                     msg = f"Unexpected The Protocol page at {url}"
-                    raise ValueError(msg)
+                    raise OfferSourceError(msg)
                 if number == 1:
                     pages = operator.index(listing["page"]["count"])
                 for posting in listing["offers"]:
@@ -69,5 +70,5 @@ class TheProtocolSource:
             or ",oferta," not in path
         ):
             msg = f"Unexpected The Protocol offer URL: {url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         return parse_offer(self._browser.read_page(url), url, source_url)

@@ -162,9 +162,7 @@ def test_posting_without_url_uses_first_place(site) -> None:
 
 def test_incomplete_listing_fails(site) -> None:
     site.pages[LISTING] = listing_page([{"id": "a", "url": SLUG}], divs=2)
-    with pytest.raises(
-        (ValueError, RuntimeError), match="Incomplete No Fluff Jobs listing"
-    ):
+    with pytest.raises(OfferSourceError, match="Incomplete No Fluff Jobs listing"):
         collect()
 
 
@@ -184,7 +182,7 @@ def test_known_offer_is_not_fetched(site) -> None:
     ],
 )
 def test_rejects_other_urls(site, url: str, message: str) -> None:
-    with pytest.raises((ValueError, RuntimeError), match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect(url)
     assert site.requests == []
 
@@ -199,7 +197,7 @@ def test_missing_state_fails(site, broken: str, message: str) -> None:
         OFFER: offer_page(),
     }
     site.pages[broken] = httpx.Response(200, text="<html></html>")
-    with pytest.raises((ValueError, RuntimeError), match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect()
 
 
@@ -243,14 +241,14 @@ def test_rate_limit_gives_up(
     site, responses: list[httpx.Response], message: str
 ) -> None:
     site.pages[LISTING] = list(responses)
-    with pytest.raises((ValueError, RuntimeError), match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect()
     assert len(site.requests) == len(responses)
 
 
 def test_http_error_fails(site) -> None:
     site.pages[LISTING] = httpx.Response(500)
-    with pytest.raises((ValueError, RuntimeError), match="Cannot fetch"):
+    with pytest.raises(OfferSourceError, match="Cannot fetch"):
         collect()
 
 
@@ -293,3 +291,49 @@ def test_changed_site_data_is_reported(
     assert run_collect(tmp_path, LISTING) == 1
 
     assert "the site may have changed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("posted", [1_767_000_000_000_000, 10**20])
+def test_date_out_of_range_is_reported(site, posted: int) -> None:
+    site.pages = {
+        LISTING: listing_page([{"id": "a", "url": SLUG}]),
+        OFFER: offer_page(POSTING | {"posted": posted}),
+    }
+
+    with pytest.raises(OfferSourceError, match="the site may have changed"):
+        collect()
+
+
+def test_text_after_last_tag_is_kept(site) -> None:
+    posting = POSTING | {"requirements": {"nices": [{"value": "R&D"}]}, "details": {}}
+    site.pages = {
+        LISTING: listing_page([{"id": "a", "url": SLUG}]),
+        OFFER: offer_page(posting),
+    }
+
+    [offer] = collect()
+
+    assert offer.description == "Required:\nPreferred: R&D"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"essentials": {"originalSalary": None}},
+        {"requirements": {"musts": None}},
+        {"requirements": {"nices": None}},
+    ],
+)
+def test_null_optional_data_is_accepted(site, changes: dict[str, object]) -> None:
+    site.pages = {
+        LISTING: listing_page([{"id": "a", "url": SLUG}]),
+        OFFER: offer_page(POSTING | changes),
+    }
+
+    assert [offer.url for offer in collect()] == [OFFER]
+
+
+def test_url_with_control_character_fails(site) -> None:
+    with pytest.raises(OfferSourceError, match="Cannot fetch"):
+        collect(f"{LISTING}\x01")
+    assert site.requests == []

@@ -2,15 +2,16 @@ import csv
 import hashlib
 import json
 import tempfile
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import httpx
 import pytest
-from pypdf.errors import PdfReadError
+from pypdf.errors import DependencyError, PdfStreamError
 
 from pl_job_search.cli import main
-from pl_job_search.domain import Assessment, Exclusions, Offer
+from pl_job_search.domain import Assessment, Exclusions
 from pl_job_search.infra.storage import JsonlStore, read_exclusions
 from tests.integration.assess_fakes import (
     Pdf,
@@ -19,6 +20,7 @@ from tests.integration.assess_fakes import (
     fallback_limit,
     offer,
     response,
+    write_records,
 )
 
 pytestmark = pytest.mark.usefixtures("clock")
@@ -79,7 +81,7 @@ def test_exclusion_drops_older_history_of_missing_offers(
 ) -> None:
     run.post(decision())
     assert run.main() == 0
-    JsonlStore(run.offers, Offer).write([])
+    write_records(run.offers, [])
     exclusions = tmp_path / "exclusions.json"
     exclusions.write_text(
         '{"exclude_title_keywords": ["engineer"], "exclude_offer_urls": [], '
@@ -105,14 +107,68 @@ def test_cv_without_text_fails(run: Run) -> None:
     http.assert_not_called()
 
 
-def test_broken_pdf_fails(run: Run) -> None:
+@pytest.mark.parametrize(
+    "error",
+    [PdfStreamError("broken"), DependencyError("cryptography is required for AES")],
+)
+def test_broken_pdf_fails(
+    run: Run, capsys: pytest.CaptureFixture[str], error: Exception
+) -> None:
     run.monkeypatch.setattr(
-        "pl_job_search.infra.cv.pdf_reader.PdfReader",
-        Mock(side_effect=PdfReadError("broken")),
+        "pl_job_search.infra.cv.pdf_reader.PdfReader", Mock(side_effect=error)
     )
     http = run.post()
+
     assert run.main() == 1
+
     http.assert_not_called()
+    output = capsys.readouterr().err
+    assert output.count("\n") == 1
+    assert "Cannot read CV PDF" in output
+
+
+@pytest.mark.parametrize(
+    "key", ["sk-secret-ł", "sk-secret\r", "sk-secret\n", "sk-secret "]
+)
+def test_malformed_key_is_refused_without_printing_it(
+    run: Run, capsys: pytest.CaptureFixture[str], key: str
+) -> None:
+    run.monkeypatch.setenv("OPENAI_API_KEY", key)
+    http = run.post()
+
+    assert run.main() == 1
+
+    http.assert_not_called()
+    output = capsys.readouterr()
+    assert output.err.count("\n") == 1
+    assert "OPENAI_API_KEY" in output.err
+    assert "sk-secret" not in output.out + output.err
+
+
+def test_each_score_is_appended_to_unchanged_history(run: Run) -> None:
+    old = Assessment("u", "t", None, None, None, 3, 1, "a", "h", "r")
+    # Spacing that a rewrite of the file would not keep.
+    old_line = json.dumps(asdict(old), separators=(",", ":")) + "\n"
+    run.history.write_text(old_line, encoding="utf-8")
+    write_records(run.offers, [offer("one"), offer("two")])
+    seen: list[str] = []
+    answers = iter([decision(), decision()])
+
+    def post(_url: str, **_kwargs: object) -> httpx.Response:
+        """Keep the history as it is before each score."""
+        seen.append(run.history.read_text(encoding="utf-8"))
+        return next(answers)
+
+    run.monkeypatch.setattr(httpx, "post", post)
+
+    assert run.main() == 0
+
+    final = run.history.read_text(encoding="utf-8")
+    assert seen[0] == old_line
+    assert seen[1].startswith(old_line)
+    assert seen[1].count("\n") == 2
+    assert final.startswith(seen[1])
+    assert run.saved_urls() == ["u", offer("one").url, offer("two").url]
 
 
 @pytest.mark.parametrize(
@@ -138,7 +194,7 @@ def test_exclusions_skip_scoring_and_shortlist() -> None:
         engineer = replace(offer("backend"), company=None)
         reviewed = offer("reviewed")
         company_match = replace(offer("partner"), company="ACME Systems")
-        JsonlStore(offers, Offer).write([qa, tester, engineer, reviewed, company_match])
+        write_records(offers, [qa, tester, engineer, reviewed, company_match])
         exclusions.write_text(
             json.dumps(
                 {
@@ -223,7 +279,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
         history = root / "assessments.jsonl"
         shortlist = root / "shortlist.csv"
         cv.write_bytes(b"first CV")
-        JsonlStore(offers, Offer).write([offer("one"), offer("two")])
+        write_records(offers, [offer("one"), offer("two")])
         args = ["assess", str(offers), str(cv), str(history), str(shortlist)]
 
         def post(url, **kwargs):
@@ -256,9 +312,7 @@ def test_history_shortlist_threshold_and_cv_change() -> None:
             with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
                 assert main(args) == 0
             assert http.call_count == 2
-            JsonlStore(offers, Offer).write(
-                [offer("one"), offer("two"), offer("three")]
-            )
+            write_records(offers, [offer("one"), offer("two"), offer("three")])
             assert main(args) == 0
 
         records = JsonlStore(history, Assessment).read()
@@ -279,7 +333,7 @@ def test_max_required_years_changes_prompt_and_assessment_reuse() -> None:
         history = root / "assessments.jsonl"
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
-        JsonlStore(offers, Offer).write([offer("backend")])
+        write_records(offers, [offer("backend")])
         args = [
             "assess",
             str(offers),

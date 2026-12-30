@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
+from pypdf.errors import DependencyError, PyPdfError
 
 from pl_job_search.domain import CandidateProfile
 
@@ -22,7 +22,7 @@ class PdfCvReader:
             text = "\n".join(
                 page.extract_text() or "" for page in PdfReader(self.path).pages
             ).strip()
-        except PdfReadError as exc:
+        except (PyPdfError, DependencyError) as exc:
             msg = f"Cannot read CV PDF {self.path}: {exc}"
             raise ValueError(msg) from exc
         if not text:

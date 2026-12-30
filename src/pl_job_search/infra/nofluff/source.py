@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC
 from email.utils import parsedate_to_datetime
+from http import HTTPStatus
 from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlparse
 
@@ -25,7 +26,6 @@ from .offer_parser import parse_listing, parse_offer
 log = structlog.get_logger(__name__)
 HOST = "nofluffjobs.com"
 SEARCH_URL = "https://nofluffjobs.com/api/search/posting"
-HTTP_TOO_MANY_REQUESTS = 429
 MAX_RATE_LIMIT_RETRIES = 5
 MAX_RETRY_WAIT_SECONDS = 300
 MAX_REQUEST_DELAY_SECONDS = 30
@@ -57,7 +57,7 @@ class NoFluffSource:
         path = check_site_url(listing_url, HOST).path
         if not path.startswith("/pl/") or path.startswith("/pl/job/"):
             msg = f"Not a No Fluff Jobs listing URL: {listing_url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         html = self._request_with_retries("GET", listing_url).text
         listing = parse_listing(html, listing_url)
         with reading_site_data(listing_url):
@@ -111,7 +111,7 @@ class NoFluffSource:
         path = check_site_url(url, HOST).path
         if not path.startswith("/pl/job/"):
             msg = f"Unexpected offer URL: {url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         html = self._request_with_retries("GET", url).text
         return parse_offer(html, url, source_url)
 
@@ -124,7 +124,7 @@ class NoFluffSource:
         attempt = 0
         while True:
             response = self._client.request(method, url, **options)
-            if response.status_code != HTTP_TOO_MANY_REQUESTS:
+            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
                 check_status(response, url)
                 return response
             if attempt == MAX_RATE_LIMIT_RETRIES:

@@ -39,7 +39,7 @@ class SiteClient:
         self.spacing.wait()
         try:
             return self._client.request(method, url, **options)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             msg = f"Cannot fetch {url}: {exc}"
             raise OfferSourceError(msg) from exc
         finally:

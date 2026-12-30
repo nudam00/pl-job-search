@@ -236,7 +236,7 @@ def test_maps_single_values(chrome: FakeChrome) -> None:
     ],
 )
 def test_rejects_other_urls(chrome: FakeChrome, url: str, message: str) -> None:
-    with pytest.raises((ValueError, RuntimeError), match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect(url)
     assert chrome.visited == []
 
@@ -254,7 +254,7 @@ def test_missing_data_fails(
 ) -> None:
     one_offer(chrome)
     chrome.pages[url] = html
-    with pytest.raises((ValueError, RuntimeError), match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect()
 
 
@@ -282,14 +282,14 @@ def test_closed_input_during_challenge_fails(
     one_offer(chrome)
     chrome.missing_state = 1
     monkeypatch.setattr("builtins.input", Mock(side_effect=EOFError))
-    with pytest.raises((ValueError, RuntimeError), match=r"Cannot read .* in Chrome"):
+    with pytest.raises(OfferSourceError, match=r"Cannot read .* in Chrome"):
         collect()
 
 
 def test_final_url_outside_site_fails(chrome: FakeChrome) -> None:
     one_offer(chrome)
     chrome.final_url = "https://other.example/"
-    with pytest.raises((ValueError, RuntimeError), match="Unexpected"):
+    with pytest.raises(OfferSourceError, match="Unexpected"):
         collect()
 
 
@@ -393,3 +393,36 @@ def test_changed_site_data_is_reported(
     assert run_collect(tmp_path, LISTING) == 1
 
     assert "the site may have changed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("places", "location"),
+    [
+        ([{"address": None}], None),
+        ([{"address": {"addressLocality": None}}], None),
+        (
+            [{"address": None}, {}, {"address": {"addressLocality": "Gdańsk"}}],
+            "Gdańsk",
+        ),
+    ],
+)
+def test_places_without_locality_are_left_out(
+    chrome: FakeChrome, places: list[dict[str, object]], location: str | None
+) -> None:
+    one_offer(chrome)
+    chrome.pages[OFFER] = offer_page({"@type": "JobPosting", "jobLocation": places})
+
+    [offer] = collect()
+
+    assert offer.location == location
+
+
+def test_browser_closed_during_delay_fails(
+    chrome: FakeChrome, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one_offer(chrome)
+    closed = sync_api.Error("Target page, context or browser has been closed")
+    monkeypatch.setattr(chrome, "wait_for_timeout", Mock(side_effect=closed))
+
+    with pytest.raises(OfferSourceError, match=r"Cannot read .* in Chrome"):
+        collect()

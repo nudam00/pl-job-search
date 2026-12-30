@@ -3,9 +3,10 @@
 import json
 from typing import Any
 
+from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
 from pl_job_search.infra.web import (
-    TextParser,
+    html_to_text,
     json_ld_documents,
     read_script_tags,
     reading_site_data,
@@ -21,7 +22,7 @@ def parse_listing(html: str, url: str) -> dict[str, Any]:
         or not {"page", "offers", "offersCount"} <= listing.keys()
     ):
         msg = f"No listing data found at {url}"
-        raise ValueError(msg)
+        raise OfferSourceError(msg)
     return listing
 
 
@@ -31,31 +32,26 @@ def parse_offer(html: str, url: str, source_url: str) -> Offer:
         postings = _job_postings(json_ld_documents(read_script_tags(html)))
         if not postings:
             msg = f"No JobPosting data found at {url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         posting = postings[0]
         company = posting.get("hiringOrganization") or {}
         places = posting.get("jobLocation") or []
         places = places if isinstance(places, list) else [places]
         employment = posting.get("employmentType")
-        text = TextParser()
-        text.feed(posting.get("description") or "")
+        localities = (
+            (place.get("address") or {}).get("addressLocality") for place in places
+        )
         return Offer(
             url=url,
             title=posting.get("title") or "",
             company=company if isinstance(company, str) else company.get("name"),
-            location=", ".join(
-                dict.fromkeys(
-                    place.get("address", {}).get("addressLocality", "")
-                    for place in places
-                )
-            )
-            or None,
+            location=", ".join(dict.fromkeys(filter(None, localities))) or None,
             date_posted=posting.get("datePosted"),
             valid_through=posting.get("validThrough"),
             employment_type=(
                 ", ".join(employment) if isinstance(employment, list) else employment
             ),
-            description=text.text(),
+            description=html_to_text(posting.get("description") or ""),
             salary=posting.get("baseSalary"),
             source_url=source_url,
         )

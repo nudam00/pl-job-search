@@ -26,18 +26,6 @@ def test_append_after_missing_final_newline_keeps_both_records(tmp_path: Path) -
     assert store.read() == [Record("one"), Record("two")]
 
 
-def test_failed_write_keeps_old_file(tmp_path: Path) -> None:
-    path = tmp_path / "records.jsonl"
-    store = JsonlStore(path, Record)
-    store.write([Record("old")])
-
-    with pytest.raises(TypeError):
-        store.write([Record("new"), "not a record"])
-
-    assert store.read() == [Record("old")]
-    assert list(tmp_path.iterdir()) == [path]
-
-
 def test_missing_file_is_empty_when_allowed(tmp_path: Path) -> None:
     assert JsonlStore(tmp_path / "none.jsonl", Record).read(missing_ok=True) == []
 
@@ -87,7 +75,7 @@ def test_unicode_line_separators_survive(tmp_path: Path) -> None:
     second = replace(offer("two"), description=text)
     store = JsonlStore(tmp_path / "offers.jsonl", Offer)
 
-    store.write([first])
+    store.append(first)
     store.append(second)
 
     assert store.read() == [first, second]

@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin
 
+from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
 from pl_job_search.infra.web import (
     json_ld_documents,
@@ -37,15 +38,16 @@ def parse_listing(html: str, url: str) -> tuple[list[dict[str, Any]], str | None
         )
     if items is None:
         msg = f"No ItemList JSON-LD found at {url}"
-        raise ValueError(msg)
-    link = _NextLinkParser()
-    link.feed(html)
-    return items, urljoin(url, link.href) if link.href else None
+        raise OfferSourceError(msg)
+    with reading_site_data(url):
+        link = _NextLinkParser()
+        link.feed(html)
+        next_url = urljoin(url, link.href) if link.href else None
+    return items, next_url
 
 
-def parse_offer(html: str, item: dict[str, Any], source_url: str) -> Offer:
+def parse_offer(html: str, url: str, item: dict[str, Any], source_url: str) -> Offer:
     """Return the offer of a detail page; the description stays HTML."""
-    url = item["url"]
     with reading_site_data(url):
         documents = json_ld_documents(read_script_tags(html))
         posting = next(
@@ -54,7 +56,7 @@ def parse_offer(html: str, item: dict[str, Any], source_url: str) -> Offer:
         )
         if posting is None:
             msg = f"No JobPosting JSON-LD found at {url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         organization = posting.get("hiringOrganization") or {}
         place = posting.get("jobLocation") or {}
         if isinstance(place, list):

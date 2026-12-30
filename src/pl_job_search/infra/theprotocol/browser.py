@@ -32,8 +32,8 @@ class ChromeSession:
     def read_page(self, url: str) -> str:
         """Return the HTML of the page, asking the user to complete a challenge if one appears."""
         check_site_url(url, HOST)
-        self._wait_for_delay()
         try:
+            self._wait_for_delay()
             page = self._page or self._start()
             self._foreign_redirect = None
             page.goto(url, wait_until="domcontentloaded", timeout=60000)

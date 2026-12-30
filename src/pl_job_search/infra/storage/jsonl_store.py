@@ -2,7 +2,6 @@
 
 import json
 import os
-import tempfile
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Generic, TypeVar, cast, get_type_hints
@@ -58,30 +57,6 @@ class JsonlStore(Generic[T]):
                 msg = f"{name} must be a number"
                 raise TypeError(msg)
         return record
-
-    def write(self, records: list[T]) -> None:
-        """Replace the file atomically with the records."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                "w",
-                dir=self.path.parent,
-                prefix=f".{self.path.name}.",
-                suffix=".tmp",
-                encoding="utf-8",
-                delete=False,
-            ) as file:
-                temporary_path = Path(file.name)
-                for record in records:
-                    if isinstance(record, type) or not is_dataclass(record):
-                        msg = "JSONL records must be dataclass instances"
-                        raise TypeError(msg)
-                    file.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
-            temporary_path.replace(self.path)
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
 
     def append(self, record: T) -> None:
         """Durably append one record to the file."""

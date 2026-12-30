@@ -53,7 +53,7 @@ def test_http_redirect_is_not_followed(site) -> None:
     site.pages[LISTING] = httpx.Response(
         302, headers={"Location": "https://other.example/private"}
     )
-    with pytest.raises(RuntimeError, match="Cannot fetch"):
+    with pytest.raises(OfferSourceError, match="Cannot fetch"):
         collect()
     assert len(site.requests) == 1
 
@@ -88,11 +88,12 @@ def test_reuses_http_client_for_multiple_pages(
     [
         (LISTING, "Pagination loop"),
         ("/job-offers/remote", "Unexpected next page URL"),
+        ("//[", "the site may have changed"),
     ],
 )
 def test_just_join_pagination(site, href: str, message: str) -> None:
     site.pages[LISTING] = html_page(listing_page(next_link=next_link(href)))
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect()
 
 
@@ -107,7 +108,7 @@ def test_missing_json_ld_fails(
     site, listing: str, offer_page: str, message: str
 ) -> None:
     site.pages = {LISTING: html_page(listing), OFFER_ONE: html_page(offer_page)}
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(OfferSourceError, match=message):
         collect()
 
 
@@ -175,3 +176,21 @@ def test_changed_site_data_is_reported(
     assert run_collect(tmp_path) == 1
 
     assert "the site may have changed" in capsys.readouterr().err
+
+
+def test_refuses_offer_url_outside_job_offers(site) -> None:
+    site.pages[LISTING] = html_page(listing_page("https://justjoin.it/other"))
+
+    with pytest.raises(OfferSourceError, match="Unexpected offer URL"):
+        collect()
+
+    assert len(site.requests) == 1
+
+
+@pytest.mark.parametrize("item", [{}, {"url": 5}, {"url": []}])
+def test_missing_or_non_text_url_is_reported(site, item: dict[str, object]) -> None:
+    items = {"@type": "ItemList", "itemListElement": [item]}
+    site.pages[LISTING] = html_page(page({"mainEntity": items}))
+
+    with pytest.raises(OfferSourceError, match="the site may have changed"):
+        collect()

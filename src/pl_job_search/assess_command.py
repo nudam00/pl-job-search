@@ -72,7 +72,7 @@ def _score_pending(
 
     def save(assessment: Assessment) -> None:
         data.history.append(assessment)
-        store.write(data.history)
+        store.append(assessment)
 
     return assess_pending(pending, data.profile, rubric, _create_scorer(rubric), save)
 

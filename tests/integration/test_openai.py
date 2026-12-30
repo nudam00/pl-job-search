@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from pl_job_search.cli import main
-from pl_job_search.domain import Assessment, Offer
+from pl_job_search.domain import Assessment
 from pl_job_search.infra.storage import JsonlStore
 from tests.integration.assess_fakes import (
     Pdf,
@@ -16,6 +16,7 @@ from tests.integration.assess_fakes import (
     fallback_limit,
     offer,
     response,
+    write_records,
 )
 
 pytestmark = pytest.mark.usefixtures("clock")
@@ -40,14 +41,14 @@ def answers(*items: dict[str, object]) -> httpx.Response:
     ],
 )
 def test_invalid_score_skips_offer(run: Run, answer: httpx.Response) -> None:
-    JsonlStore(run.offers, Offer).write([offer("one"), offer("two")])
+    write_records(run.offers, [offer("one"), offer("two")])
     run.post(answer, decision())
     assert run.main() == 1
     assert run.saved_urls() == [offer("two").url]
 
 
 def test_invalid_fallback_answer_skips_offer(run: Run) -> None:
-    JsonlStore(run.offers, Offer).write([offer("one"), offer("two")])
+    write_records(run.offers, [offer("one"), offer("two")])
     message = {"type": "message", "content": [{"type": "output_text"}]}
     message["content"][0]["text"] = "not json"
     invalid = httpx.Response(
@@ -64,7 +65,7 @@ def test_invalid_fallback_answer_skips_offer(run: Run) -> None:
     "failure", [error_response(500), httpx.ConnectError("no network")]
 )
 def test_http_error_ends_run(run: Run, failure: httpx.Response | Exception) -> None:
-    JsonlStore(run.offers, Offer).write([offer("one"), offer("two")])
+    write_records(run.offers, [offer("one"), offer("two")])
     http = run.post(failure)
     assert run.main() == 1
     http.assert_called_once()
@@ -103,7 +104,7 @@ def test_unretryable_decisions_limit_uses_responses_for_remaining_offers() -> No
         root = Path(directory)
         offers = root / "offers.jsonl"
         history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one"), offer("two")])
+        write_records(offers, [offer("one"), offer("two")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
         args = [
@@ -146,7 +147,7 @@ def test_quota_error_keeps_history_for_next_run() -> None:
         root = Path(directory)
         offers = root / "offers.jsonl"
         history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one"), offer("two")])
+        write_records(offers, [offer("one"), offer("two")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
         args = [
@@ -178,7 +179,7 @@ def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
         root = Path(directory)
         offers = root / "offers.jsonl"
         history = root / "assessments.jsonl"
-        JsonlStore(offers, Offer).write([offer("one")])
+        write_records(offers, [offer("one")])
         cv = root / "cv.pdf"
         cv.write_bytes(b"CV")
         args = [
@@ -224,7 +225,7 @@ def test_response_that_is_not_an_object_skips_offer(
     before: list[httpx.Response],
     second: httpx.Response,
 ) -> None:
-    JsonlStore(run.offers, Offer).write([offer("one"), offer("two")])
+    write_records(run.offers, [offer("one"), offer("two")])
     run.post(*before, body(text), second)
 
     assert run.main() == 1

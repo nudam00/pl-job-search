@@ -3,7 +3,7 @@
 from html.parser import HTMLParser
 
 
-class TextParser(HTMLParser):
+class _TextParser(HTMLParser):
     """Convert a posting's HTML description to plain text."""
 
     def __init__(self) -> None:
@@ -35,3 +35,12 @@ class TextParser(HTMLParser):
             for line in "".join(self.parts).splitlines()
             if line.strip()
         )
+
+
+def html_to_text(html: str) -> str:
+    """Return the plain text of HTML, with a line for each block and normalized whitespace."""
+    parser = _TextParser()
+    parser.feed(html)
+    # Flushes text that the parser holds back, such as an ending `R&D`.
+    parser.close()
+    return parser.text()

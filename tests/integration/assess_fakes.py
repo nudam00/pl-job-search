@@ -1,6 +1,7 @@
 """Offers, OpenAI answers and assessment runs shared by the integration tests."""
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -67,6 +68,12 @@ def response(score: float = 3.2) -> httpx.Response:
     )
 
 
+def write_records(path: Path, records: list[Offer]) -> None:
+    """Replace the JSONL file with the records."""
+    lines = (json.dumps(asdict(record)) + "\n" for record in records)
+    path.write_text("".join(lines), encoding="utf-8")
+
+
 class Pdf:
     """Stands for a PDF reader of a one-page CV."""
 
@@ -100,7 +107,7 @@ class Run:
         self.cv = root / "cv.pdf"
         self.cv.write_bytes(b"CV")
         self.monkeypatch = monkeypatch
-        JsonlStore(self.offers, Offer).write([offer("one")])
+        write_records(self.offers, [offer("one")])
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setattr(
             "pl_job_search.infra.cv.pdf_reader.PdfReader", lambda _path: Pdf()

@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
+from pl_job_search.application.ports import OfferSourceError
 from pl_job_search.domain import Offer
-from pl_job_search.infra.web import TextParser, read_script_tags, reading_site_data
+from pl_job_search.infra.web import html_to_text, read_script_tags, reading_site_data
 
 
 def parse_listing(html: str, url: str) -> dict[str, Any]:
@@ -24,7 +25,7 @@ def parse_listing(html: str, url: str) -> dict[str, Any]:
         )
     if listing is None:
         msg = f"No listing data found at {url}"
-        raise ValueError(msg)
+        raise OfferSourceError(msg)
     return listing
 
 
@@ -43,7 +44,7 @@ def parse_offer(html: str, url: str, source_url: str) -> Offer:
         )
         if posting is None:
             msg = f"No posting data found at {url}"
-            raise ValueError(msg)
+            raise OfferSourceError(msg)
         places = (posting.get("location") or {}).get("places") or []
         salary = (posting.get("essentials") or {}).get("originalSalary")
         return Offer(
@@ -53,11 +54,7 @@ def parse_offer(html: str, url: str, source_url: str) -> Offer:
             location=places[0].get("city") if places else None,
             date_posted=_date(posting.get("posted")),
             valid_through=posting.get("expiresAt"),
-            employment_type=", ".join(
-                (posting.get("essentials") or {})
-                .get("originalSalary", {})
-                .get("types", {})
-            ),
+            employment_type=", ".join((salary or {}).get("types", {})),
             description=_description(posting),
             salary=salary,
             source_url=source_url,
@@ -85,10 +82,8 @@ def _description(posting: dict[str, Any]) -> str:
         requirements.get("description"),
         (posting.get("details") or {}).get("description"),
         "Required: "
-        + ", ".join(item["value"] for item in requirements.get("musts", [])),
+        + ", ".join(item["value"] for item in requirements.get("musts") or []),
         "Preferred: "
-        + ", ".join(item["value"] for item in requirements.get("nices", [])),
+        + ", ".join(item["value"] for item in requirements.get("nices") or []),
     )
-    parser = TextParser()
-    parser.feed("\n".join(part for part in parts if part))
-    return parser.text()
+    return html_to_text("\n".join(part for part in parts if part))

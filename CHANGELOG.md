@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v1.0.0...pl-job-search-v2.0.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* install the package and run it as pl-job-search ([#53](https://github.com/nudam00/pl-job-search/issues/53))
+
+### Features
+
+* install the package and run it as pl-job-search ([#53](https://github.com/nudam00/pl-job-search/issues/53)) ([37e8811](https://github.com/nudam00/pl-job-search/commit/37e8811d11b32ab09c97896f59f48ac963e92d85))
+
+
+### Bug Fixes
+
+* harden site data handling and report errors without tracebacks ([#52](https://github.com/nudam00/pl-job-search/issues/52)) ([bb273d5](https://github.com/nudam00/pl-job-search/commit/bb273d5b248222cb5193df729535c8effce2f7b7))
+
 ## [1.0.0](https://github.com/nudam00/pl-job-search/compare/pl-job-search-v0.5.0...pl-job-search-v1.0.0) (2026-12-09)
 
 

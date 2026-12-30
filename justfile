@@ -19,7 +19,7 @@ lock:
 
 # Run all repository linters
 lint *args:
-    uv run --frozen pre-commit run --all-files {{args}}
+    uv run --locked pre-commit run --all-files {{args}}
 
 # Run all tests
 test:

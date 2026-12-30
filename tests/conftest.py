@@ -1,4 +1,4 @@
-"""Fakes shared by the integration tests."""
+"""Fakes shared by the tests."""
 
 import functools
 import time

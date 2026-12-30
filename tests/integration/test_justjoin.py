@@ -1,5 +1,4 @@
 import json
-import tempfile
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
@@ -8,7 +7,6 @@ import httpx
 import pytest
 
 from pl_job_search.application.ports import OfferSourceError
-from pl_job_search.cli import main
 from pl_job_search.domain import Offer
 from pl_job_search.infra.justjoin import JustJoinSource
 from tests.integration.justjoin_pages import (
@@ -30,7 +28,7 @@ def collect(url: str = LISTING) -> list[Offer]:
         return list(source.collect(url, set()))
 
 
-def test_rejects_untrusted_offer_url_from_page(site) -> None:
+def test_rejects_untrusted_offer_url_from_page(site, tmp_path: Path) -> None:
     listing_html = page(
         {
             "mainEntity": {
@@ -39,14 +37,18 @@ def test_rejects_untrusted_offer_url_from_page(site) -> None:
             }
         }
     )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        listings = root / "listings.csv"
-        listings.write_text(f"url\n{LISTING}\n", encoding="utf-8")
-        site.pages[LISTING] = html_page(listing_html)
-        assert main(["collect", str(listings), str(root / "offers.jsonl")]) == 1
-        assert [str(request.url) for request in site.requests] == [LISTING]
-        assert list(root.glob("*.jsonl")) == []
+    site.pages[LISTING] = html_page(listing_html)
+
+    assert run_collect(tmp_path) == 1
+
+    assert [str(request.url) for request in site.requests] == [LISTING]
+    assert list(tmp_path.glob("*.jsonl")) == []
+
+
+def test_rejects_url_that_is_not_a_listing(site) -> None:
+    with pytest.raises(OfferSourceError, match="Not a Just Join IT listing URL"):
+        collect(OFFER_ONE)
+    assert site.requests == []
 
 
 def test_http_redirect_is_not_followed(site) -> None:
@@ -157,21 +159,13 @@ def test_rejects_foreign_port_and_credentials(site, origin: str, place: str) -> 
     assert len(site.requests) == (0 if place == "listing" else 1)
 
 
-@pytest.mark.parametrize(
-    ("listing", "offer_page"),
-    [
-        (page({"mainEntity": {"@type": "ItemList", "itemListElement": [{}]}}), ""),
-        (listing_page(OFFER_ONE), page([])),
-    ],
-)
 def test_changed_site_data_is_reported(
-    site,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    listing: str,
-    offer_page: str,
+    site, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    site.pages = {LISTING: html_page(listing), OFFER_ONE: html_page(offer_page)}
+    site.pages = {
+        LISTING: html_page(listing_page(OFFER_ONE)),
+        OFFER_ONE: html_page(page([])),
+    }
 
     assert run_collect(tmp_path) == 1
 

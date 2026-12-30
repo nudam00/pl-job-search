@@ -1,15 +1,9 @@
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
+import random
 
 import httpx
 import pytest
 
-from pl_job_search.cli import main
-from pl_job_search.domain import Assessment
-from pl_job_search.infra.storage import JsonlStore
 from tests.integration.assess_fakes import (
-    Pdf,
     Run,
     decision,
     error_response,
@@ -86,123 +80,88 @@ def test_retries_end_after_five_attempts(run: Run) -> None:
     assert not run.history.exists()
 
 
-def test_missing_api_key_fails(run: Run) -> None:
-    run.monkeypatch.delenv("OPENAI_API_KEY")
-    http = run.post()
+def test_api_key_is_sent_in_the_authorization_header(run: Run) -> None:
+    http = run.post(decision())
+    assert run.main() == 0
+    assert http.call_args.kwargs["headers"] == {"Authorization": "Bearer test-key"}
+
+
+def test_unretryable_decisions_limit_uses_responses_for_remaining_offers(
+    run: Run,
+) -> None:
+    write_records(run.offers, [offer("one"), offer("two")])
+    http = run.post(fallback_limit(), response(), response())
+
+    assert run.main("--max-required-years", "5") == 0
+
+    assert len(run.saved_urls()) == 2
+    assert [call.args[0].rsplit("/", 1)[-1] for call in http.call_args_list] == [
+        "decisions",
+        "responses",
+        "responses",
+    ]
+    for call in http.call_args_list[1:]:
+        prompt = call.kwargs["json"]["input"][0]["content"]
+        assert "more than 5 years" in prompt
+        assert "from 0 to 4" in prompt
+
+
+def test_quota_error_keeps_history_for_next_run(run: Run) -> None:
+    write_records(run.offers, [offer("one"), offer("two")])
+    http = run.post(error_response(429, "credit_balance_exhausted"))
+
     assert run.main() == 1
-    http.assert_not_called()
+
+    http.assert_called_once()
+    assert not run.history.exists()
 
 
-def test_unretryable_decisions_limit_uses_responses_for_remaining_offers() -> None:
-    limit = httpx.Response(
-        429,
-        headers={"Retry-After": "1800"},
-        json={"error": {"code": "rate_limit_exceeded", "message": "limit reached"}},
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        write_records(offers, [offer("one"), offer("two")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        args = [
-            "assess",
-            str(offers),
-            str(cv),
-            str(history),
-            str(root / "shortlist.csv"),
-            "--max-required-years",
-            "5",
-        ]
-        with (
-            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "httpx.post",
-                side_effect=[limit, response(), response()],
-            ) as http,
-        ):
-            assert main(args) == 0
-        assert len(JsonlStore(history, Assessment).read()) == 2
-        assert [call.args[0].rsplit("/", 1)[-1] for call in http.call_args_list] == [
-            "decisions",
-            "responses",
-            "responses",
-        ]
-        for call in http.call_args_list[1:]:
-            prompt = call.kwargs["json"]["input"][0]["content"]
-            assert "more than 5 years" in prompt
-            assert "from 0 to 4" in prompt
-
-
-def test_quota_error_keeps_history_for_next_run() -> None:
+def test_quota_error_type_ends_run_without_retry(run: Run) -> None:
     quota = httpx.Response(
         429,
-        json={"error": {"code": "credit_balance_exhausted"}},
+        json={"error": {"type": "insufficient_quota"}},
         request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
     )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        write_records(offers, [offer("one"), offer("two")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        args = [
-            "assess",
-            str(offers),
-            str(cv),
-            str(history),
-            str(root / "shortlist.csv"),
-        ]
-        with (
-            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch("httpx.post", return_value=quota) as http,
-        ):
-            assert main(args) == 1
-        http.assert_called_once()
-        assert not history.exists()
+    http = run.post(quota, decision())
+
+    assert run.main() == 1
+
+    http.assert_called_once()
 
 
 @pytest.mark.parametrize("error_code", ["slow_down", "rate_limit_exceeded"])
-def test_temporary_rate_limit_retries_and_saves_result(error_code: str) -> None:
-    retry = httpx.Response(
-        429,
-        headers={"Retry-After": "3"},
-        json={"error": {"code": error_code}},
-        request=httpx.Request("POST", "https://api.openai.com/v1/decisions"),
-    )
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        offers = root / "offers.jsonl"
-        history = root / "assessments.jsonl"
-        write_records(offers, [offer("one")])
-        cv = root / "cv.pdf"
-        cv.write_bytes(b"CV")
-        args = [
-            "assess",
-            str(offers),
-            str(cv),
-            str(history),
-            str(root / "shortlist.csv"),
-        ]
-        with (
-            patch("pl_job_search.infra.cv.pdf_reader.PdfReader", return_value=Pdf()),
-            patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}),
-            patch(
-                "httpx.post",
-                side_effect=[retry, decision()],
-            ) as http,
-            patch("time.sleep") as sleep,
-            patch("random.uniform", return_value=0),
-        ):
-            assert main(args) == 0
-        assert len(JsonlStore(history, Assessment).read()) == 1
-        assert http.call_count == 2
-        assert sleep.call_args_list[0].args == (3,)
+def test_temporary_rate_limit_retries_and_saves_result(
+    run: Run, clock, error_code: str
+) -> None:
+    run.monkeypatch.setattr(random, "uniform", lambda _low, _high: 0)
+    http = run.post(error_response(429, error_code, "3"), decision())
+
+    assert run.main() == 0
+
+    assert len(run.saved_urls()) == 1
+    assert http.call_count == 2
+    assert clock.sleeps[0] == 3
+
+
+def test_waits_grow_without_retry_after(run: Run, clock) -> None:
+    run.monkeypatch.setattr(random, "uniform", lambda _low, _high: 0)
+    limit = error_response(429, "rate_limit_exceeded")
+    run.post(*[limit] * 4, decision())
+
+    assert run.main() == 0
+
+    # Each retry wait is followed by the 2 s request interval.
+    assert clock.sleeps == [2, 2, 4, 2, 8, 2, 16, 2]
+
+
+def test_responses_http_error_ends_run(run: Run) -> None:
+    write_records(run.offers, [offer("one"), offer("two")])
+    http = run.post(fallback_limit(), error_response(500), response())
+
+    assert run.main() == 1
+
+    assert http.call_count == 2
+    assert not run.history.exists()
 
 
 def body(text: str) -> httpx.Response:

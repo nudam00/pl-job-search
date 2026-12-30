@@ -258,6 +258,15 @@ def test_missing_data_fails(
         collect()
 
 
+def test_refuses_unexpected_offer_url(chrome: FakeChrome) -> None:
+    chrome.pages[LISTING] = listing_page("a")
+
+    with pytest.raises(OfferSourceError, match="Unexpected The Protocol offer URL"):
+        collect()
+
+    assert chrome.visited == [LISTING]
+
+
 def test_known_offer_is_not_opened(chrome: FakeChrome) -> None:
     one_offer(chrome)
     assert collect(known_urls={OFFER}) == []

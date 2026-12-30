@@ -4,7 +4,14 @@ import json
 from typing import Any
 
 from pl_job_search.application.ports import InvalidScoreError, ScorerError
-from pl_job_search.domain import LEVELS, CandidateProfile, MatchScore, Offer, Rubric
+from pl_job_search.domain import (
+    LEVELS,
+    MAX_SCORE,
+    CandidateProfile,
+    MatchScore,
+    Offer,
+    Rubric,
+)
 
 from .http_client import REQUEST_TIMEOUT_SECONDS, OpenAIHttpClient, OpenAIHttpError
 from .scorer_input import offer_input
@@ -52,7 +59,7 @@ class OpenAIResponsesScorer:
                 {
                     "role": "system",
                     "content": self.rubric.instructions
-                    + " Return a score from 0 to 4 using these levels: "
+                    + f" Return a score from 0 to {MAX_SCORE} using these levels: "
                     + json.dumps(LEVELS, ensure_ascii=False)
                     + ". A fractional score is allowed. Return confidence from 0 to 1 for how well the available evidence supports the score.",
                 },

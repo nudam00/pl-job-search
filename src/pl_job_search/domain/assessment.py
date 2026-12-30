@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from .candidate_profile import CandidateProfile
 from .offer import Offer
-from .rubric import MAX_SCORE
+from .rubric import MAX_SCORE, Rubric
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,10 @@ class MatchScore:
 
 @dataclass(frozen=True)
 class Assessment:
-    """Represents an assessment of a job offer based on a candidate's CV and a scoring rubric."""
+    """The result of one match assessment of an offer.
+
+    `assessed_at` is UTC in ISO 8601. `cv_hash` is metadata only and does not decide whether the assessment is reused.
+    """
 
     url: str
     title: str
@@ -42,19 +45,19 @@ class Assessment:
         offer: Offer,
         match: MatchScore,
         profile: CandidateProfile,
-        rubric_version: str,
+        rubric: Rubric,
         assessed_at: str,
     ) -> "Assessment":
         """Create the record of one scored offer."""
         return cls(
-            offer.url,
-            offer.title,
-            offer.company,
-            offer.location,
-            offer.date_posted,
-            match.score,
-            match.confidence,
-            assessed_at,
-            profile.cv_hash,
-            rubric_version,
+            url=offer.url,
+            title=offer.title,
+            company=offer.company,
+            location=offer.location,
+            date_posted=offer.date_posted,
+            score=match.score,
+            confidence=match.confidence,
+            assessed_at=assessed_at,
+            cv_hash=profile.cv_hash,
+            rubric_version=rubric.version,
         )

@@ -62,7 +62,7 @@ def _parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--threshold",
         type=_threshold,
         default=2.0,
-        help="Minimum score from 0 to 4 (default: 2.0)",
+        help=f"Minimum score from 0 to {MAX_SCORE} (default: 2.0)",
     )
     assess_parser.add_argument("--exclusions", type=Path, help="Exclusions JSON file")
     assess_parser.add_argument(

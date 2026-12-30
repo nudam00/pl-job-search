@@ -131,7 +131,9 @@ def test_unretryable_decisions_limit_uses_responses_for_remaining_offers() -> No
             "responses",
         ]
         for call in http.call_args_list[1:]:
-            assert "more than 5 years" in call.kwargs["json"]["input"][0]["content"]
+            prompt = call.kwargs["json"]["input"][0]["content"]
+            assert "more than 5 years" in prompt
+            assert "from 0 to 4" in prompt
 
 
 def test_quota_error_keeps_history_for_next_run() -> None:

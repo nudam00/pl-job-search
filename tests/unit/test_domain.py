@@ -36,6 +36,37 @@ def test_match_score_refuses_values_outside_range(
         MatchScore(score, confidence)
 
 
+def test_assessment_for_offer_fills_every_field() -> None:
+    scored = replace(
+        offer("one"),
+        title="Developer",
+        company="Acme",
+        location="Warsaw",
+        date_posted="2025-12-31",
+    )
+
+    assessment = Assessment.for_offer(
+        scored,
+        MatchScore(3, 0.5),
+        CandidateProfile(text="CV", cv_hash="hash"),
+        Rubric(3),
+        "2026-01-01T00:00:00+00:00",
+    )
+
+    assert assessment == Assessment(
+        url=scored.url,
+        title="Developer",
+        company="Acme",
+        location="Warsaw",
+        date_posted="2025-12-31",
+        score=3,
+        confidence=0.5,
+        assessed_at="2026-01-01T00:00:00+00:00",
+        cv_hash="hash",
+        rubric_version="6:max-required-years=3",
+    )
+
+
 def test_excluded_urls() -> None:
     title = replace(offer("one"), title="Senior TESTER")
     company = replace(offer("two"), company="Acme Systems")
@@ -43,8 +74,8 @@ def test_excluded_urls() -> None:
     assessment = Assessment.for_offer(
         replace(offer("four"), title="Manual tester"),
         MatchScore(1, 1),
-        CandidateProfile("hash", "CV"),
-        "1",
+        CandidateProfile(text="CV", cv_hash="hash"),
+        Rubric(5),
         "2026-01-01T00:00:00+00:00",
     )
     exclusions = Exclusions(

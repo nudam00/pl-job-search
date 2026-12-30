@@ -68,7 +68,7 @@ def assess_pending(
             continue
         save(
             Assessment.for_offer(
-                offer, match, profile, rubric.version, datetime.now(UTC).isoformat()
+                offer, match, profile, rubric, datetime.now(UTC).isoformat()
             )
         )
         completed += 1

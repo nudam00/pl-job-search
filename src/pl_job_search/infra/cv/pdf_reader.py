@@ -28,4 +28,4 @@ class PdfCvReader:
         if not text:
             msg = f"No selectable text in {self.path}; use a text PDF or OCR it first"
             raise ValueError(msg)
-        return CandidateProfile(text, digest)
+        return CandidateProfile(text=text, cv_hash=digest)

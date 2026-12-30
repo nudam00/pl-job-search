@@ -6,8 +6,13 @@ from pathlib import Path
 import pytest
 
 from pl_job_search.cli import main
-from pl_job_search.domain import Assessment, Offer
-from pl_job_search.infra.storage import JsonlStore, write_shortlist
+from pl_job_search.domain import Assessment, Exclusions, Offer
+from pl_job_search.infra.storage import (
+    JsonlStore,
+    read_exclusions,
+    read_listings,
+    write_shortlist,
+)
 from tests.integration.assess_fakes import offer
 
 
@@ -51,6 +56,56 @@ def test_invalid_listings_csv_fails(
 
     assert message in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_listings_csv_with_bom_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "listings.csv"
+    path.write_text("url\nhttps://example.com\n", encoding="utf-8-sig")
+    assert read_listings(path) == ["https://example.com"]
+
+
+def test_exclusions_lists_may_be_empty(tmp_path: Path) -> None:
+    path = tmp_path / "exclusions.json"
+    path.write_text(
+        '{"exclude_title_keywords": [], "exclude_offer_urls": [], "exclude_company_keywords": []}',
+        encoding="utf-8",
+    )
+    assert read_exclusions(path) == Exclusions()
+
+
+NOT_THE_LISTS = "Exclusions must contain"
+
+
+@pytest.mark.parametrize(
+    ("contents", "message"),
+    [
+        ("{", "Expecting"),
+        ("[]", NOT_THE_LISTS),
+        (
+            '{"exclude_title_keywords": [], "exclude_offer_urls": []}',
+            NOT_THE_LISTS,
+        ),
+        (
+            '{"exclude_title_keywords": ["  "], "exclude_offer_urls": [], "exclude_company_keywords": []}',
+            NOT_THE_LISTS,
+        ),
+        (
+            '{"exclude_title_keywords": [], "exclude_offer_urls": [42], "exclude_company_keywords": []}',
+            NOT_THE_LISTS,
+        ),
+        (
+            '{"exclude_title_keywords": [], "exclude_offer_urls": [], "exclude_company_keywords": "acme"}',
+            NOT_THE_LISTS,
+        ),
+    ],
+)
+def test_invalid_exclusions_name_the_file(
+    tmp_path: Path, contents: str, message: str
+) -> None:
+    path = tmp_path / "exclusions.json"
+    path.write_text(contents, encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"exclusions\.json: {message}"):
+        read_exclusions(path)
 
 
 @pytest.mark.parametrize("title", ["=1+1", "+1", "-1", "@cmd", "\ttab", "\rreturn"])

@@ -34,15 +34,13 @@ check: lint secrets test
 
 # Run data collection
 collect listings="data/listings.csv" output="data/offers.jsonl":
-    uv run pl-job-search collect {{listings}} {{output}}
+    uv run --frozen --no-dev pl-job-search collect "{{listings}}" "{{output}}"
 
 # Run assessment
 assess offers cv="data/cv.pdf" history="data/assessments.jsonl" shortlist="data/shortlist.csv" threshold="2.0" exclusions="data/exclusions.json" max_required_years="5":
-    uv run pl-job-search assess {{offers}} {{cv}} {{history}} {{shortlist}} --threshold {{threshold}} --exclusions {{exclusions}} --max-required-years {{max_required_years}}
+    uv run --frozen --no-dev pl-job-search assess "{{offers}}" "{{cv}}" "{{history}}" "{{shortlist}}" --threshold {{threshold}} --exclusions "{{exclusions}}" --max-required-years {{max_required_years}}
 
 # Clean build artifacts and caches
 clean:
-    rm -rf build/ dist/ htmlcov/ .coverage .ruff_cache/ .pytest_cache/ .mypy_cache/ .hypothesis/ .tox/
-    find . -maxdepth 1 -type d -name "*.egg-info" -exec rm -rf {} +
-    find . -type d -name __pycache__ -exec rm -rf {} +
-    find . -type f -name "*.pyc" -delete
+    rm -rf build/ dist/ htmlcov/ .coverage .ruff_cache/ .pytest_cache/
+    find src tests -type d -name __pycache__ -exec rm -rf {} +

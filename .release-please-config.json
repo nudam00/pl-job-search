@@ -1,10 +1,6 @@
 {
-  "commit-search-limit": 500,
   "packages": {
     ".": {
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": false,
-      "changelog-path": "CHANGELOG.md",
       "component": "pl-job-search",
       "extra-files": [
         {
@@ -18,9 +14,7 @@
           "type": "toml"
         }
       ],
-      "package-name": "pl-job-search",
-      "release-type": "simple",
-      "versioning": "default"
+      "package-name": "pl-job-search"
     }
   },
   "pull-request-title-pattern": "chore${scope}: release${component} v${version}",

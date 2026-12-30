@@ -40,11 +40,17 @@ This project does not grant access or collection rights. You can also assess off
 
 ## Quick start
 
-From the repository root, install dependencies:
+### Install
+
+Clone the repository and install dependencies from its root:
 
 ```bash
+git clone https://github.com/nudam00/pl-job-search.git
+cd pl-job-search
 uv sync --frozen
 ```
+
+### Collect offers
 
 Copy [the example listings file](examples/listings.csv):
 
@@ -65,26 +71,27 @@ Offers are appended to `data/offers.jsonl` as they are collected. Later runs pre
 Chrome opens when the first The Protocol listing is collected. If a challenge appears, complete it manually and press Enter in the terminal when prompted.
 The collector reads all pages of a The Protocol listing before fetching its details. The temporary browser session closes when the run ends.
 
+### Assess offers
+
 Copy [the example exclusions file](examples/exclusions.json) and edit its lists of title keywords, company keywords, and offer URLs:
 
 ```bash
-mkdir -p data
 cp -n examples/exclusions.json data/exclusions.json
 ```
 
-Put a text-based PDF CV at `data/cv.pdf`, set `OPENAI_API_KEY` in your environment, and assess the snapshot:
+Put a text-based PDF CV at `data/cv.pdf`, set `OPENAI_API_KEY` in your environment, and assess the offers file:
 
 ```bash
 uv run pl-job-search assess data/offers.jsonl data/cv.pdf data/assessments.jsonl data/shortlist.csv --threshold 2.0 --exclusions data/exclusions.json --max-required-years 5
 ```
 
 If you have [`just`](https://github.com/casey/just), you can use the shorter commands.
-`just assess` expects the CV in `data/cv.pdf` and the exclusions in `data/exclusions.json`:
+`just assess` expects the offers in `data/offers.jsonl`, the CV in `data/cv.pdf` and the exclusions in `data/exclusions.json`:
 
 ```bash
 just install-dev
 just collect
-just assess data/offers.jsonl
+just assess
 ```
 
 Scores range from 0 to 4; the default shortlist threshold is 2.0.
@@ -113,9 +120,11 @@ Each line must contain the fields shown below; replace the example values with y
 }
 ```
 
+### Saved results
+
 Successful scores, including scores below the threshold, are saved in `data/assessments.jsonl`.
 Replacing the CV does not rescore saved offers or remove their scores from the shortlist. New offers use the current CV, and each assessment keeps the hash of the CV used to score it.
-Changing the scoring rubric or `--max-required-years` still reassesses offers in the supplied snapshot.
+Changing the scoring rubric or `--max-required-years` still reassesses offers in the supplied offers file.
 The shortlist holds only assessments made with the current rubric and `--max-required-years`.
 `data/shortlist.csv` is rebuilt from assessment history with one row per offer URL, so manually removed rows can reappear.
 

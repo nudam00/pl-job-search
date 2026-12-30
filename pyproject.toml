@@ -1,11 +1,11 @@
 [project]
 name = "pl-job-search"
 version = "1.0.0"
-description = "A tool for assessing job offers against a CV using a scoring rubric."
+description = "A tool for collecting job offers and assessing them against a CV using a scoring rubric."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "nudam00" }]
+authors = [{ name = "Patryk Dratwa" }]
 requires-python = ">=3.11"
 dependencies = [
   "httpx>=0.28.1",

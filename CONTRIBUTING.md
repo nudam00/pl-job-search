@@ -45,7 +45,8 @@ The code is in `src/pl_job_search/`: `domain/` holds types and rules, `applicati
 2. Implement `OfferSource` from `application/ports.py`.
 3. Register the hostname and the resource cleanup in `collect_command.py`.
 
-Use the URL check and the HTTP client from `infra/web/`, as the existing sources do. See [AGENTS.md](AGENTS.md) for the rules.
+Add the site to the supported ones in [README.md](README.md). [AGENTS.md](AGENTS.md) has the rules for URL checks,
+requests and page data.
 
 ## Pull requests
 

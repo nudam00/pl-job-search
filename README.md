@@ -36,6 +36,7 @@ This project does not grant access or collection rights. You can also assess off
 
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 - An OpenAI API key for assessment. Collection does not require one.
+- Google Chrome, only to collect from The Protocol.
 
 ## Quick start
 
@@ -45,24 +46,29 @@ From the repository root, install dependencies:
 uv sync --frozen
 ```
 
-Copy [the example listings file](examples/listings.csv) to `data/listings.csv`, replace its URL with permitted listing URLs, then collect:
+Copy [the example listings file](examples/listings.csv):
 
 ```bash
 mkdir -p data
-cp examples/listings.csv data/listings.csv
+cp -n examples/listings.csv data/listings.csv
+```
+
+Replace the URL in `data/listings.csv` with permitted listing URLs, then collect:
+
+```bash
 uv run pl-job-search collect data/listings.csv data/offers.jsonl
 ```
 
 The collector supports Just Join IT (`https://justjoin.it/job-offers/...`), No Fluff Jobs (`https://nofluffjobs.com/pl/...`), and The Protocol (`https://theprotocol.it/filtry/...` or `https://theprotocol.it/praca`) listing URLs.
 Offers are appended to `data/offers.jsonl` as they are collected. Later runs preserve saved offers and fetch details only for new URLs, so interrupted runs can resume.
 
-The Protocol requires installed Google Chrome.
 Chrome opens when the first The Protocol listing is collected. If a challenge appears, complete it manually and press Enter in the terminal when prompted.
-Collection reads all listing pages before fetching details. The temporary browser session closes when the run ends.
+The collector reads all pages of a The Protocol listing before fetching its details. The temporary browser session closes when the run ends.
 
 Copy [the example exclusions file](examples/exclusions.json) and edit its lists of title keywords, company keywords, and offer URLs:
 
 ```bash
+mkdir -p data
 cp -n examples/exclusions.json data/exclusions.json
 ```
 
@@ -72,7 +78,8 @@ Put a text-based PDF CV at `data/cv.pdf`, set `OPENAI_API_KEY` in your environme
 uv run pl-job-search assess data/offers.jsonl data/cv.pdf data/assessments.jsonl data/shortlist.csv --threshold 2.0 --exclusions data/exclusions.json --max-required-years 5
 ```
 
-If you have [`just`](https://github.com/casey/just), you can use the shorter commands:
+If you have [`just`](https://github.com/casey/just), you can use the shorter commands.
+`just assess` expects the CV in `data/cv.pdf` and the exclusions in `data/exclusions.json`:
 
 ```bash
 just install-dev
@@ -82,9 +89,10 @@ just assess data/offers.jsonl
 
 Scores range from 0 to 4; the default shortlist threshold is 2.0.
 With `--max-required-years 5`, requirements up to and including `5+ years` remain eligible.
-A clear requirement of 6 or more years scores No fit; higher years listed only as preferred remain eligible.
+The model is told to score a clear requirement of 6 or more years as No fit; higher years listed only as preferred remain eligible.
 Change the number to suit your experience.
-The exclusions file keeps matching titles, companies, and URLs out of scoring and the shortlist, including saved assessments. Its three lists may be empty. Files in `data/` are ignored by Git.
+The exclusions file keeps matching titles, companies, and URLs out of scoring and the shortlist, including saved assessments. Its three lists may be empty.
+A keyword matches any part of a title or company name, ignoring case, so `qa` also matches `Aqara`.
 If the PDF contains no selectable text, run OCR on it first. Assessment sends the extracted CV text and offer details to OpenAI and can incur API charges.
 
 If you already have offer data, skip collection and pass your own JSONL file as the first argument to the assessment command.
@@ -108,13 +116,13 @@ Each line must contain the fields shown below; replace the example values with y
 Successful scores, including scores below the threshold, are saved in `data/assessments.jsonl`.
 Replacing the CV does not rescore saved offers or remove their scores from the shortlist. New offers use the current CV, and each assessment keeps the hash of the CV used to score it.
 Changing the scoring rubric or `--max-required-years` still reassesses offers in the supplied snapshot.
+The shortlist holds only assessments made with the current rubric and `--max-required-years`.
 `data/shortlist.csv` is rebuilt from assessment history with one row per offer URL, so manually removed rows can reappear.
 
 ## Privacy and cost
 
 Files in `data/` and `.env` are ignored by Git; do not add private data to commits manually.
 The CLI reads `OPENAI_API_KEY` from the environment. Direct `uv` commands need it set in the shell; `just` also loads it from `.env` if present.
-A `cv.profile.json` file beside the PDF, left by an earlier version, is no longer used and can be deleted.
 Responses requests are sent with `store: false`. For Decisions requests this project sets no storage option, so the retention rules of the OpenAI account apply.
 
 ## Architecture
@@ -131,8 +139,11 @@ flowchart LR
 
 ## Maintenance
 
-The author works on this project mainly while looking for a job. Job sites change without notice, so a source can stop working,
-and answers to issues can take long.
+The author works on this project mainly while looking for a job, so expect long periods without updates.
+Answers to issues and pull requests can take long.
+
+Job sites and the OpenAI API change without notice, so collection or assessment can stop working.
+The model names are the `MODEL_NAME` constants in [`infra/openai/`](src/pl_job_search/infra/openai).
 
 ## Contributing
 

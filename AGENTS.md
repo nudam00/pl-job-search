@@ -14,8 +14,7 @@ In `tests/`, test functions, test modules and `__init__` have no docstring; ever
 ## Changes that affect behavior
 
 - When changing the scoring instructions or levels in `src/pl_job_search/domain/rubric.py`, increment `RUBRIC_VERSION`. It determines whether saved assessments can be reused.
-- To add a job site, add a package in `src/pl_job_search/infra/` with `source.py` for fetching and paging and `offer_parser.py` for page data,
-  implement `OfferSource` and register its hostname in `collect_command.py`.
+- To add a job site, follow the steps in [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-job-site).
   Register resource cleanup with `ExitStack`. Validate URLs with `check_site_url` before fetching and fetch with `SiteClient`, both from `infra/web/`.
   Keep redirects disabled or validate every redirect target. Read page data inside `reading_site_data`.
 - Keep assessment history durable after each successful score. Preserve the existing JSONL format unless a migration is part of the task.

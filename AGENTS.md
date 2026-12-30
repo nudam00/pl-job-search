@@ -24,5 +24,5 @@ In `tests/`, test functions, test modules and `__init__` have no docstring; ever
 
 ## Checks
 
-Run `bash .harness/check.sh` from the repository root before you say that a change is done. It runs pre-commit, also on new files, and the tests.
+Run `bash .harness/check.sh` from the repository root before you say that a change is done. It runs pre-commit, also on new files, checks that `uv.lock` is up to date, and runs the tests.
 `.harness/setup.sh` installs what it needs.
